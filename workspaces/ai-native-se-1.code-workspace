@@ -1,0 +1,30 @@
+{
+  "folders": [
+    {
+      "name": "claude-shared",
+      "path": "..",
+    },
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.git": true,
+    },
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Claude Code: Switch Profile (Select Repo & Config)",
+        "type": "shell",
+        "command": "node \"${workspaceFolder:claude-shared}/scripts/switch-config.mjs\" \"${workspaceFolder:claude-shared}\" \"${workspaceFile}\"",
+        "problemMatcher": [],
+      },
+      {
+        "label": "Claude Code: Link Shared Skills & StatusLine to Workspace Repos",
+        "type": "shell",
+        "command": "node \"${workspaceFolder:claude-shared}/scripts/link-repos.mjs\" \"${workspaceFolder:claude-shared}\" \"${workspaceFile}\"",
+        "problemMatcher": [],
+      },
+    ],
+  },
+}

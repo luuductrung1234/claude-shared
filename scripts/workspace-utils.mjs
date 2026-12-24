@@ -1,0 +1,198 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import readline from 'node:readline';
+
+export function expandTilde(p) {
+  if (!p) return p;
+  if (p === '~') return os.homedir();
+  if (p.startsWith('~/') || p.startsWith('~\\')) {
+    return path.join(os.homedir(), p.slice(2));
+  }
+  return p;
+}
+
+export function stripJsonCommentsAndTrailingCommas(raw) {
+  let out = '';
+  let inStr = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    const next = raw[i + 1];
+
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false;
+        out += ch;
+      }
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+        out += ' ';
+      }
+      continue;
+    }
+    if (inStr) {
+      out += ch;
+      if (ch === '\\') {
+        out += next || '';
+        i++;
+      } else if (ch === '"') {
+        inStr = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '}' || ch === ']') {
+      // Drop a trailing comma (comments are already removed from `out`); never touches string contents.
+      out = out.replace(/,(\s*)$/, '$1');
+    }
+    out += ch;
+  }
+
+  return out;
+}
+
+/**
+ * Parse CLI args: [sharedDir] [workspaceFile]. Unexpanded VS Code placeholders
+ * such as "${workspaceFile}" are treated as "not provided".
+ */
+export function parseArgs(argv, scriptsDir) {
+  const args = argv.slice(2).filter((a) => !a.includes('${'));
+  const explicitWs = args.find((a) => a.endsWith('.code-workspace'));
+  const dirArg = args.find((a) => !a.endsWith('.code-workspace'));
+  const sharedDir = dirArg ? path.resolve(expandTilde(dirArg)) : path.resolve(scriptsDir, '..');
+  if (!fs.existsSync(sharedDir) || !fs.statSync(sharedDir).isDirectory()) {
+    console.error(`Shared directory not found: ${sharedDir}`);
+    process.exit(1);
+  }
+  return { sharedDir, explicitWs };
+}
+
+/**
+ * Create/replace a symlink at linkPath pointing to target (relative, computed from real paths).
+ * Only replaces an existing symlink; never deletes a real file/directory.
+ * Returns the link target string, or null if skipped.
+ */
+export function safeSymlink(linkPath, target, label) {
+  const realParent = fs.realpathSync(path.dirname(linkPath));
+  const realTarget = fs.realpathSync(target);
+
+  // Parent dir is itself a symlink into the target's location (e.g. .claude/skills -> shared/skills)
+  if (path.join(realParent, path.basename(linkPath)) === realTarget) {
+    console.warn(`⚠ [${label}] Skipped ${linkPath}: it already resolves to the shared source`);
+    return null;
+  }
+
+  const st = fs.lstatSync(linkPath, { throwIfNoEntry: false });
+  if (st) {
+    if (!st.isSymbolicLink()) {
+      console.warn(`⚠ [${label}] Skipped ${linkPath}: a real ${st.isDirectory() ? 'directory' : 'file'} exists (not deleted; move it away to link)`);
+      return null;
+    }
+    fs.unlinkSync(linkPath);
+  }
+
+  const isWin = process.platform === 'win32';
+  const linkTarget = isWin ? realTarget : path.relative(realParent, realTarget);
+  fs.symlinkSync(linkTarget, linkPath, isWin ? 'junction' : 'dir');
+  return linkTarget;
+}
+
+export function findWorkspaceFiles(sharedDir) {
+  const candidates = [sharedDir, path.join(sharedDir, 'workspaces')];
+  const found = [];
+  for (const dir of candidates) {
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir)) {
+      if (entry.endsWith('.code-workspace')) {
+        found.push(path.join(dir, entry));
+      }
+    }
+  }
+  return found.sort();
+}
+
+export async function selectWorkspaceFile(sharedDir, explicitArg) {
+  // 1. Explicit workspace file (from VS Code ${workspaceFile} or CLI). If given, it must exist.
+  if (explicitArg) {
+    const resolved = path.resolve(expandTilde(explicitArg));
+    if (!fs.existsSync(resolved)) {
+      console.error(`Workspace file not found: ${resolved}`);
+      process.exit(1);
+    }
+    return resolved;
+  }
+
+  // 2. Fallback when run manually outside a .code-workspace
+  const files = findWorkspaceFiles(sharedDir);
+  if (files.length === 0) {
+    console.error(`No .code-workspace files found in ${sharedDir} or ${path.join(sharedDir, 'workspaces')}.`);
+    process.exit(1);
+  }
+  if (files.length === 1) {
+    return files[0];
+  }
+
+  console.log('\nSelect project workspace:\n');
+  files.forEach((f, idx) => {
+    console.log(`  [${idx + 1}] ${path.relative(sharedDir, f)}`);
+  });
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const ans = await new Promise((res) => rl.question('\nWorkspace number (default 1): ', res));
+  rl.close();
+
+  const choice = ans.trim() === '' ? 0 : Number.parseInt(ans, 10) - 1;
+  if (!files[choice]) {
+    console.error('Invalid workspace selection.');
+    process.exit(1);
+  }
+  return files[choice];
+}
+
+export function resolveWorkspaceRepos(workspaceFilePath, sharedDir) {
+  const wsDir = path.dirname(workspaceFilePath);
+  const raw = fs.readFileSync(workspaceFilePath, 'utf8');
+  const parsed = JSON.parse(stripJsonCommentsAndTrailingCommas(raw));
+  const realShared = fs.realpathSync(sharedDir);
+
+  const repos = [];
+  for (const folder of parsed.folders || []) {
+    if (!folder.path) continue;
+    const expanded = expandTilde(folder.path);
+    const absPath = path.isAbsolute(expanded)
+      ? path.normalize(expanded)
+      : path.resolve(wsDir, expanded);
+
+    const exists = fs.existsSync(absPath);
+    const isShared = exists && fs.realpathSync(absPath) === realShared;
+    if (isShared) continue;
+
+    repos.push({
+      name: folder.name || path.basename(absPath),
+      dir: absPath,
+      exists,
+    });
+  }
+  return repos;
+}
