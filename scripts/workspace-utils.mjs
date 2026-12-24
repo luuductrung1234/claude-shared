@@ -196,3 +196,20 @@ export function resolveWorkspaceRepos(workspaceFilePath, sharedDir) {
   }
   return repos;
 }
+
+/**
+ * Ensure the local Claude profile and its backup are gitignored in repoDir.
+ * Matches exact, non-comment, non-negated lines. Returns the entries that were added.
+ */
+export function ensureGitignore(repoDir) {
+  const gitignorePath = path.join(repoDir, '.gitignore');
+  const entries = ['.claude/settings.local.json', '.claude/settings.local.json.bak'];
+  const current = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
+  const lines = current.split(/\r?\n/).map((l) => l.trim());
+  const missing = entries.filter((e) => !lines.includes(e) && !lines.includes('/' + e));
+  if (missing.length > 0) {
+    const sep = current === '' || current.endsWith('\n') ? '' : '\n';
+    fs.appendFileSync(gitignorePath, `${sep}\n# Claude Code active local profile\n${missing.join('\n')}\n`);
+  }
+  return missing;
+}

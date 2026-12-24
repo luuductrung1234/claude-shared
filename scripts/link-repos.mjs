@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -60,18 +60,9 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
       console.log(`✓ [${repo.name}] Seeded .claude/settings.local.json (SUB)`);
     }
 
-    // 4. Ensure .claude/settings.local.json is gitignored (exact, non-comment, non-negated line)
-    const gitignorePath = path.join(repo.dir, '.gitignore');
-    const ignoreEntry = '.claude/settings.local.json';
-    const currentIgnore = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
-    const already = currentIgnore
-      .split(/\r?\n/)
-      .some((l) => ['/' + ignoreEntry, ignoreEntry].includes(l.trim()));
-    if (!already) {
-      const sep = currentIgnore === '' || currentIgnore.endsWith('\n') ? '' : '\n';
-      fs.appendFileSync(gitignorePath, `${sep}\n# Claude Code active local profile\n${ignoreEntry}\n`);
-      console.log(`✓ [${repo.name}] Added ${ignoreEntry} to .gitignore`);
-    }
+    // 4. Ensure the local profile and its backup are gitignored
+    const added = ensureGitignore(repo.dir);
+    if (added.length > 0) console.log(`✓ [${repo.name}] Added ${added.join(', ')} to .gitignore`);
   }
 
   console.log('\nDone! Workspace repos linked to claude-shared (existing real files were left untouched).');

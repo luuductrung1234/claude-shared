@@ -37,7 +37,7 @@ and one log file with the **same `<TS>`**: `claude-shared/configs/logs/model-syn
    - **`ANTHROPIC_DEFAULT_HAIKU_MODEL` (Fast Summaries & Linting):** Lowest-latency model (`:nitro` in paid).
    - **`CLAUDE_CODE_SUBAGENT_MODEL` (Parallel Subagents & Tests):** Cost-efficient tool-calling model (`:floor` in paid).
 4. **Write & Prune:**
-   - Write both JSON files into `claude-shared/configs/` preserving `"ANTHROPIC_BASE_URL": "https://openrouter.ai"`, `"apiKeyHelper": "printf '%s' \"$OPENROUTER_API_KEY\""`, and `"statusLine": { "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/scripts/statusline.mjs\"", "padding": 1 }`.
+   - Write both JSON files into `claude-shared/configs/` preserving `"ANTHROPIC_BASE_URL": "https://openrouter.ai/api"` (no `/v1`; the bare `https://openrouter.ai` returns 404 and Claude Code reports a model-not-found error), `"apiKeyHelper": "printf '%s' \"$OPENROUTER_API_KEY\""`, and `"statusLine": { "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/scripts/statusline.mjs\"", "padding": 1 }`.
    - Keep the `*-default.json` files and the **3 newest** timestamped files per category (`free` and `paid`); delete older timestamped files.
 5. **Write the Sync Log:**
    - Create `claude-shared/configs/logs/` if missing and write `model-sync-log-<TS>.md` using the exact same `<TS>` as the two JSON files.
@@ -52,3 +52,9 @@ and one log file with the **same `<TS>`**: `claude-shared/configs/logs/model-syn
    - **Open the log immediately** in the current VS Code window: run `code -r "<absolute path to model-sync-log-<TS>.md>"` (`-r` reuses the current window). The `code` CLI has no flag for Markdown preview, so tell the user to press `Cmd+Shift+V` (or `Cmd+K V` for side-by-side) to switch the opened file to preview. If `code` is not on `PATH`, skip this and only print the log path.
 6. **Summary Output:**
    - Display current credit balance, generated file paths (JSON profiles and log), and a role-by-role comparison table (model ID, vision support, context window, and token prices).
+   - **End with this reminder checklist for the user** (do not skip; print it verbatim as the last thing in the output):
+     1. **Check the API key exists:** the profiles use `OPENROUTER_API_KEY`, which is *not* the short-lived MCP key. Confirm you have created a key at https://openrouter.ai/keys. The secret is shown only once at creation, so copy it then.
+     2. **Check the env var:** run `[ -n "$OPENROUTER_API_KEY" ] && echo set || echo missing`. If missing, run `echo 'export OPENROUTER_API_KEY="sk-or-v1-..."' >> ~/.zshrc && source ~/.zshrc` (use your real key; never paste it into chat or commit it).
+     3. **Run the switch profile task:** `Cmd+Shift+P` -> `Tasks: Run Task` -> `Claude Code: Switch Profile (Select Repo & Config)`, then pick the repo and the new `[OR-FREE]` or `[OR-PAID]` profile.
+     4. **Reload the VS Code window** so Claude Code picks up the new settings and env: `Cmd+Shift+P` -> `Developer: Reload Window`. If the key was just added to `~/.zshrc`, fully quit and reopen VS Code from a new terminal (`code .`) so it inherits the variable.
+     5. **Verify:** run `/status` in Claude Code and confirm the base URL is `https://openrouter.ai/api` and the model is the expected one.

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, ensureGitignore } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -89,6 +89,8 @@ const configsDir = path.join(sharedDir, 'configs');
     }
     fs.copyFileSync(src, dest);
     console.log(`✓ [${repo.name}] -> ${selectedConfig}`);
+    const added = ensureGitignore(repo.dir);
+    if (added.length > 0) console.log(`  (added ${added.join(', ')} to .gitignore)`);
   }
 
   rl.close();
