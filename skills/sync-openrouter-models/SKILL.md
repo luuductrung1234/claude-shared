@@ -37,7 +37,7 @@ and one log file with the **same `<TS>`**: `claude-shared/configs/logs/model-syn
    - **`ANTHROPIC_DEFAULT_HAIKU_MODEL` (Fast Summaries & Linting):** Lowest-latency model (`:nitro` in paid).
    - **`CLAUDE_CODE_SUBAGENT_MODEL` (Parallel Subagents & Tests):** Cost-efficient tool-calling model (`:floor` in paid).
 4. **Write & Prune:**
-   - Write both JSON files into `claude-shared/configs/` preserving `"ANTHROPIC_BASE_URL": "https://openrouter.ai/api"` (no `/v1`; the bare `https://openrouter.ai` returns 404 and Claude Code reports a model-not-found error), `"apiKeyHelper": "printf '%s' \"$OPENROUTER_API_KEY\""`, and `"statusLine": { "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/scripts/statusline.mjs\"", "padding": 1 }`.
+   - Write both JSON files into `claude-shared/configs/` preserving `"ANTHROPIC_BASE_URL": "https://openrouter.ai/api"` (no `/v1`; the bare `https://openrouter.ai` returns 404 and Claude Code reports a model-not-found error), `"apiKeyHelper": "zsh -c 'printf \"%s\" \"$OPENROUTER_API_KEY\"'"` (a fresh zsh reads `~/.zshenv`, so the key resolves even if VS Code was launched before it was exported), and `"statusLine": { "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/scripts/statusline.mjs\"", "padding": 1 }`.
    - Keep the `*-default.json` files and the **3 newest** timestamped files per category (`free` and `paid`); delete older timestamped files.
 5. **Write the Sync Log:**
    - Create `claude-shared/configs/logs/` if missing and write `model-sync-log-<TS>.md` using the exact same `<TS>` as the two JSON files.
