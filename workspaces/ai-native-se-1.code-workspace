@@ -4,6 +4,12 @@
       "name": "claude-shared",
       "path": "..",
     },
+    {
+      "path": "../../../learn-design-apply-keep-throwaway",
+    },
+    {
+      "path": "../../../ai-roadmap",
+    },
   ],
   "settings": {
     "files.exclude": {
