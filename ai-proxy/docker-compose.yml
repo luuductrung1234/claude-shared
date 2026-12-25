@@ -1,0 +1,40 @@
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: litellm-proxy
+    restart: unless-stopped
+    ports:
+      # Bound strictly to localhost so other devices on your Wi-Fi cannot reach it
+      - "127.0.0.1:4000:4000"
+    env_file:
+      - .gemini.env
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python3 -c "import urllib.request; urllib.request.urlopen(''http://localhost:4000/health/liveliness'')"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # Optional: Uncomment below ONLY if you clone https://github.com/musistudio/claude-code-router
+  # into ./claude-code-router and run `npm run docker:prepare-gateway` first.
+  # ccr:
+  #   build:
+  #     context: ./claude-code-router
+  #     dockerfile: Dockerfile
+  #   image: claude-code-router:local
+  #   container_name: claude-code-router
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:3458:8080"
+  #   volumes:
+  #     - ccr-data:/data
+
+# volumes:
+#   ccr-data:
