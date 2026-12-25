@@ -247,3 +247,47 @@ export function renderProfile(srcPath) {
   const parsed = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
   return JSON.stringify(withAutoCompact(parsed), null, 2) + '\n';
 }
+
+/** Names of skill folders (real dirs or symlinks to dirs) in the shared skills directory. */
+export function listSharedSkills(sharedSkillsDir) {
+  return fs
+    .readdirSync(sharedSkillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() || (d.isSymbolicLink() && fs.statSync(path.join(sharedSkillsDir, d.name), { throwIfNoEntry: false })?.isDirectory()))
+    .map((d) => d.name);
+}
+
+/**
+ * Link every shared skill into <repo>/.claude/skills. Creates the directory if missing.
+ * Never touches real (non-symlink) entries or skills that are not defined in the shared folder.
+ */
+export function linkSkills(repo, sharedSkillsDir) {
+  const repoSkillsDir = path.join(repo.dir, '.claude', 'skills');
+  fs.mkdirSync(repoSkillsDir, { recursive: true });
+  for (const skill of listSharedSkills(sharedSkillsDir)) {
+    const linkPath = path.join(repoSkillsDir, skill);
+    const target = path.join(sharedSkillsDir, skill);
+    const st = fs.lstatSync(linkPath, { throwIfNoEntry: false });
+    if (st?.isSymbolicLink() && fs.realpathSync(linkPath, { throwIfNoEntry: false }) === fs.realpathSync(target)) {
+      console.log(`= [${repo.name}] .claude/skills/${skill} already linked`);
+      continue;
+    }
+    const t = safeSymlink(linkPath, target, repo.name);
+    if (t) console.log(`✓ [${repo.name}] Linked .claude/skills/${skill} -> ${t}`);
+  }
+}
+
+/** readline helper: ask(question) resolves with the answer, or exits if input closes first. */
+export function createAsk() {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  let closed = false;
+  rl.on('close', () => { closed = true; });
+  const ask = (q) => new Promise((res) => {
+    if (closed) { console.error('\nInput closed before selection was made.'); process.exit(1); }
+    rl.once('close', () => res(null));
+    rl.question(q, (a) => res(a));
+  }).then((a) => {
+    if (a === null) { console.error('\nInput closed before selection was made.'); process.exit(1); }
+    return a;
+  });
+  return { ask, close: () => rl.close() };
+}

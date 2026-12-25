@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, ensureGitignore, renderProfile, AUTO_COMPACT_WINDOW } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, ensureGitignore, renderProfile, AUTO_COMPACT_WINDOW, createAsk } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -36,17 +35,7 @@ const configsDir = path.join(sharedDir, 'configs');
     .sort()
     .reverse();
 
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  let closed = false;
-  rl.on('close', () => { closed = true; });
-  const ask = (q) => new Promise((res) => {
-    if (closed) { console.error('\nInput closed before selection was made.'); process.exit(1); }
-    rl.once('close', () => res(null));
-    rl.question(q, (a) => res(a));
-  }).then((a) => {
-    if (a === null) { console.error('\nInput closed before selection was made.'); process.exit(1); }
-    return a;
-  });
+  const { ask, close } = createAsk();
 
   console.log('\n1. Select target repository:\n');
   console.log('  [0] ALL repositories in this workspace');
@@ -58,7 +47,7 @@ const configsDir = path.join(sharedDir, 'configs');
 
   if (targets.length === 0) {
     console.error('Invalid repository selection.');
-    rl.close();
+    close();
     process.exit(1);
   }
 
@@ -71,7 +60,7 @@ const configsDir = path.join(sharedDir, 'configs');
 
   if (!selectedConfig) {
     console.error('Invalid profile selection.');
-    rl.close();
+    close();
     process.exit(1);
   }
 
@@ -100,7 +89,7 @@ const configsDir = path.join(sharedDir, 'configs');
     if (added.length > 0) console.log(`  (added ${added.join(', ')} to .gitignore)`);
   }
 
-  rl.close();
+  close();
 })().catch((e) => {
   console.error(`Error: ${e.message}`);
   process.exit(1);

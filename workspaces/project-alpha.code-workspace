@@ -34,6 +34,12 @@
         "problemMatcher": []
       },
       {
+        "label": "Claude Code: Sync shared skills",
+        "type": "shell",
+        "command": "node \"${workspaceFolder:claude-shared}/scripts/sync-skills.mjs\" \"${workspaceFolder:claude-shared}\" \"${workspaceFile}\"",
+        "problemMatcher": []
+      },
+      {
         "label": "VS Code: Switch working directory & Reload Claude Code",
         "dependsOrder": "sequence",
         "dependsOn": ["_switch-folder", "_reload-window"],

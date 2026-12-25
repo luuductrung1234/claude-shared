@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore, renderProfile } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore, renderProfile, linkSkills } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -23,11 +23,6 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
   }
 
   const repos = resolveWorkspaceRepos(wsFile, sharedDir);
-  const skillNames = fs
-    .readdirSync(sharedSkillsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() || (d.isSymbolicLink() && fs.statSync(path.join(sharedSkillsDir, d.name), { throwIfNoEntry: false })?.isDirectory()))
-    .map((d) => d.name);
-
   for (const repo of repos) {
     if (!repo.exists) {
       console.warn(`⚠ Skipping [${repo.name}] — path not found on disk: ${repo.dir}`);
@@ -39,15 +34,10 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
     }
 
     const repoClaudeDir = path.join(repo.dir, '.claude');
-    const repoSkillsDir = path.join(repoClaudeDir, 'skills');
-    fs.mkdirSync(repoSkillsDir, { recursive: true });
+    fs.mkdirSync(repoClaudeDir, { recursive: true });
 
     // 1. Symlink each shared skill folder (never deletes real files/dirs)
-    for (const skill of skillNames) {
-      const linkPath = path.join(repoSkillsDir, skill);
-      const t = safeSymlink(linkPath, path.join(sharedSkillsDir, skill), repo.name);
-      if (t) console.log(`✓ [${repo.name}] Linked .claude/skills/${skill} -> ${t}`);
-    }
+    linkSkills(repo, sharedSkillsDir);
 
     // 2. Symlink shared scripts folder
     const t = safeSymlink(path.join(repoClaudeDir, 'scripts'), scriptsDir, repo.name);
