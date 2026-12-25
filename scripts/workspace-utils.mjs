@@ -213,3 +213,37 @@ export function ensureGitignore(repoDir) {
   }
   return missing;
 }
+
+// ---- Claude Code auto-compact window (project-specific) ----
+export const AUTO_COMPACT_WINDOW = 400000;
+
+// Anthropic model IDs used when running on a subscription (kept in sync with ~/.claude/settings.json modelSettings).
+const KNOWN_MODEL_IDS = [
+  'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7',
+  'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5',
+  'claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5',
+  'claude-haiku-5-5',
+];
+
+/**
+ * Return a copy of a settings object with modelSettings.<model>.autoCompactWindow
+ * forced to AUTO_COMPACT_WINDOW for the known Claude models and every model named in env.
+ * Other existing modelSettings keys are preserved.
+ */
+export function withAutoCompact(settings) {
+  const out = { ...settings, modelSettings: { ...(settings.modelSettings || {}) } };
+  const env = settings.env || {};
+  const envModels = Object.entries(env)
+    .filter(([k, v]) => v && (k === 'ANTHROPIC_MODEL' || /^ANTHROPIC_DEFAULT_.+_MODEL$/.test(k) || k === 'CLAUDE_CODE_SUBAGENT_MODEL'))
+    .map(([, v]) => String(v));
+  for (const id of new Set([...KNOWN_MODEL_IDS, ...envModels])) {
+    out.modelSettings[id] = { ...(out.modelSettings[id] || {}), autoCompactWindow: AUTO_COMPACT_WINDOW };
+  }
+  return out;
+}
+
+/** Serialize a profile JSON file's content with the auto-compact window applied. */
+export function renderProfile(srcPath) {
+  const parsed = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
+  return JSON.stringify(withAutoCompact(parsed), null, 2) + '\n';
+}

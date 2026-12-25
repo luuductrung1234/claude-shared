@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore, renderProfile } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -56,7 +56,7 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
     // 3. Seed default subscription profile if settings.local.json doesn't exist yet
     const localSettings = path.join(repoClaudeDir, 'settings.local.json');
     if (!fs.lstatSync(localSettings, { throwIfNoEntry: false })) {
-      fs.copyFileSync(seedConfig, localSettings);
+      fs.writeFileSync(localSettings, renderProfile(seedConfig));
       console.log(`✓ [${repo.name}] Seeded .claude/settings.local.json (SUB)`);
     }
 

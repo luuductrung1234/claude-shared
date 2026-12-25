@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, ensureGitignore } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, ensureGitignore, renderProfile, AUTO_COMPACT_WINDOW } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -76,6 +76,13 @@ const configsDir = path.join(sharedDir, 'configs');
   }
 
   const src = path.join(configsDir, selectedConfig);
+  let content;
+  try {
+    content = renderProfile(src);
+  } catch (e) {
+    console.error(`Cannot read profile ${selectedConfig}: ${e.message}`);
+    process.exit(1);
+  }
   for (const repo of targets) {
     const destDir = path.join(repo.dir, '.claude');
     fs.mkdirSync(destDir, { recursive: true });
@@ -83,12 +90,12 @@ const configsDir = path.join(sharedDir, 'configs');
     const st = fs.lstatSync(dest, { throwIfNoEntry: false });
     if (st?.isSymbolicLink()) {
       fs.unlinkSync(dest); // replace the link itself, never write through it
-    } else if (st && !fs.readFileSync(dest).equals(fs.readFileSync(src))) {
+    } else if (st && fs.readFileSync(dest, 'utf8') !== content) {
       fs.copyFileSync(dest, `${dest}.bak`);
       console.log(`  (previous settings saved to settings.local.json.bak)`);
     }
-    fs.copyFileSync(src, dest);
-    console.log(`✓ [${repo.name}] -> ${selectedConfig}`);
+    fs.writeFileSync(dest, content);
+    console.log(`✓ [${repo.name}] -> ${selectedConfig} (autoCompactWindow=${AUTO_COMPACT_WINDOW})`);
     const added = ensureGitignore(repo.dir);
     if (added.length > 0) console.log(`  (added ${added.join(', ')} to .gitignore)`);
   }
