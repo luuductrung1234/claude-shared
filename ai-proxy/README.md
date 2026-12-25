@@ -89,6 +89,20 @@ claude --settings /path/to/claude-shared/configs/settings.gemini-proxy.json
 
 Run `/status` inside Claude Code to confirm the base URL and model.
 
+## Auto mode
+
+Auto mode has a model check tool calls before they run. By default it used the Sonnet slot (`gemini-3.8-flash`) in testing, which the free tier limits to 20 requests a day. Each check is a separate, large request. To choose the checking model, add this to `env` in the config (a weaker model may judge risky commands less well):
+
+```json
+"CLAUDE_CODE_AUTO_MODE_MODEL": "gemini-3.5-flash-lite"
+```
+
+To turn auto mode off instead, add this at the top level of the config, next to `env`:
+
+```json
+"permissions": { "disableAutoMode": "disable" }
+```
+
 ## Add or change models
 
 List the models your key can use:
@@ -126,7 +140,8 @@ Then run `docker compose restart`.
 |---|---|
 | 401 from the proxy | The token does not match `LITELLM_MASTER_KEY`. |
 | 503 "high demand" | Google is overloaded. Retry. The router also falls back as set in `router_settings.fallbacks`. |
-| 429 | Your Gemini quota or rate limit is used up. |
+| 429 `TotalCachedContentStorageTokens... limit=0` | Free-tier keys cannot create explicit context caches. Keep `disable_anthropic_gemini_context_caching_transform: true` in `litellm_config.yaml`. |
+| Other 429 | Your Gemini quota or rate limit is used up. |
 | Connection refused | The proxy is not running. Check `docker compose ps`. |
 | `unrecognized_model` in output | Claude Code does not know Gemini names. This did not stop requests in testing. |
 

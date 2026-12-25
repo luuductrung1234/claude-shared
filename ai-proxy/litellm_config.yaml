@@ -13,14 +13,21 @@ model_list:
     litellm_params:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
+  - model_name: gemini-3.1-flash-lite
+    litellm_params:
+      model: gemini/gemini-3.1-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
 
 litellm_settings:
   drop_params: true
+  # Free-tier keys have no explicit cache storage (429, limit=0)
+  disable_anthropic_gemini_context_caching_transform: true
 
 router_settings:
   num_retries: 1
   allowed_fails: 2
   cooldown_time: 60
   fallbacks:
-    - gemini-4-hydrogen: ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
-    - gemini-3.8-flash: ["gemini-3.5-flash-lite"]
+    - gemini-4-hydrogen: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    - gemini-3.8-flash: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    - gemini-3.5-flash-lite: ["gemini-3.1-flash-lite"]
