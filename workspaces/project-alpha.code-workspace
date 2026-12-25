@@ -32,6 +32,27 @@
         "type": "shell",
         "command": "node \"${workspaceFolder:claude-shared}/scripts/link-repos.mjs\" \"${workspaceFolder:claude-shared}\" \"${workspaceFile}\"",
         "problemMatcher": []
+      },
+      {
+        "label": "VS Code: Switch working directory & Reload Claude Code",
+        "dependsOrder": "sequence",
+        "dependsOn": ["_switch-folder", "_reload-window"],
+        "problemMatcher": []
+      },
+      {
+        "label": "_switch-folder",
+        "hide": true,
+        "type": "shell",
+        "command": "node \"${workspaceFolder:claude-shared}/scripts/switch-folder.mjs\" \"${workspaceFolder:claude-shared}\" \"${workspaceFile}\"",
+        "presentation": { "focus": true },
+        "problemMatcher": []
+      },
+      {
+        "label": "_reload-window",
+        "hide": true,
+        "type": "shell",
+        "command": "echo ${command:workbench.action.reloadWindow}",
+        "problemMatcher": []
       }
     ]
   }

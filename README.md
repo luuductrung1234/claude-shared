@@ -11,3 +11,4 @@
 2. Add your own project `.code-workspace` files inside `workspaces/` (keep `"claude-shared": { "path": ".." }` and copy the `"tasks"` block).
 3. Run **Cmd+Shift+P -> Tasks: Run Task -> Claude Code: Link Shared Skills & StatusLine to Workspace Repos** (immediately links all repos in the active workspace).
 4. Run **Cmd+Shift+P -> Tasks: Run Task -> Claude Code: Switch Profile (Select Repo & Config)** (immediately jumps to selecting the repo & `[SUB]` / `[OR-FREE]` / `[OR-PAID]` profile).
+5. Run **Cmd+Shift+P -> Tasks: Run Task -> VS Code: Switch working directory & Reload Claude Code** (moves the chosen folder to the top of the workspace `folders` list, then reloads the window).
