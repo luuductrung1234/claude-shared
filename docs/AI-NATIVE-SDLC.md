@@ -4,7 +4,7 @@ A standard workflow for building software with Claude Code, from first idea to p
 
 - **Works for:** web, mobile, API, data and internal tools, on AWS, Azure or Google Cloud
 - **Needs:** Claude Code, Git and a CI service (examples use GitHub)
-- **Comes with:** 22 skills in `.claude/skills/`, which hold the steps, templates and scripts. This file explains the process, and the skills carry it out.
+- **Comes with:** 24 skills in `.claude/skills/`, which hold the steps, templates and scripts. This file explains the process, and the skills carry it out.
 - **Checked against the playbook and Claude Code docs:** 27 December 2026
 
 **Start here:** copy the skills into your repository, open Claude Code and type `/get-started`.
@@ -44,11 +44,11 @@ flowchart LR
 | Stage | Question it answers | Skill | Output in the repo | A person decides |
 |---|---|---|---|---|
 | Setup, once | Can Claude build and check this repo by itself? | `/get-started` and the `/set-up-` skills | Profile, `CLAUDE.md`, checks, hooks, CI | Level, stack, guardrails |
-| 1. Plan | Is this worth doing? | `/capture-intent` | `intent.md` | **G1:** accept the intent |
+| 1. Plan | Is this worth doing? | `/capture-intent` or `/grill-me-to-capture-intent` | `intent.md` | **G1:** accept the intent |
 | 2. Design | What must it do, and how will it work? | `/write-spec` | `spec.md`, ADRs, mockups | **G2:** approve the spec |
 | 3. Build | In what order, and does each part work? | `/write-plan`, `/build-slice` | `plan.md`, code, tests | **G3:** accept the plan |
 | 4. Test | Is there evidence that it's right? | Built into `/build-slice` | Test results | |
-| 5. Deploy | Is it safe to merge and ship? | `/code-review`, `/ship`, pipeline | PR, release | **G4:** merge. **G5:** release |
+| 5. Deploy | Is it safe to merge and ship? | `/code-review`, `/ship`, `/release` | PR, release record | **G4:** merge. **G5:** release |
 | 6. Maintain | Is it working for users? | `/diagnose-incident`, `/scan-codebase` | Postmortem, new `intent.md` | Fix now, schedule or dismiss |
 
 **Two things share the word "plan".** The Plan *stage* produces `intent.md`: what we want and why. The file `plan.md` comes later, in the Build stage: how we will build it.
@@ -119,7 +119,7 @@ Each stage ends by committing a file, and the next stage starts by reading it. T
 │   │   └── 001-team-invites/     # intent.md, spec.md, plan.md
 │   ├── architecture/             # overview.md (system diagrams), threat-model.md
 │   ├── adr/                      # 0001-use-postgresql.md
-│   └── operations/               # runbooks/, postmortems/, security/
+│   └── operations/               # releases.md, runbooks/, postmortems/, security/
 ├── evals/                        # Tasks that test the Claude setup itself
 ├── infra/                        # modules/, environments/{dev,staging,production}
 ├── scripts/                      # check_trace.py, run_evals.py, monitoring/
@@ -228,7 +228,14 @@ Each skill holds the full steps. This section explains what matters at each stag
 
 ### Stage 1: Plan
 
-**Covers:** elicitation, feasibility, stakeholder needs. **Skill:** `/capture-intent`. **Output:** `intent.md`
+**Covers:** elicitation, feasibility, stakeholder needs. **Skill:** `/capture-intent` or `/grill-me-to-capture-intent`. **Output:** `intent.md`
+
+Both write the same file. Choose by how clear the idea is:
+
+| Use | When | What it feels like |
+|---|---|---|
+| `/capture-intent` | You can already explain the problem, or it starts from a ticket or incident | A short interview |
+| `/grill-me-to-capture-intent` | The idea is vague, costly, high-risk, or you suspect you're fooling yourself | A long one. Claude works through every decision and argues against the idea |
 
 An intent can start from a person's idea, a ticket, an incident or a scan finding. Whatever the source, Claude interviews, writes it down in the originator's own terms, and a person corrects it. It says what and why, never how.
 
@@ -249,6 +256,8 @@ If one unknown could sink the idea, run a spike first: a time limit, one questio
 **Covers:** requirements, prioritisation, UI/UX, architecture, security design. **Skill:** `/write-spec`. **Output:** `spec.md`, ADRs, mockups
 
 Requirements and design are written in one pass and one file, so conflicts between them appear early. The policy skills (`security-standard`, `api-standard`, `ux-standard`) limit the spec as it is written, and Claude flags every concern it can't settle. Resolve those before the build starts.
+
+`/write-spec` also keeps `docs/product/glossary.md`: one agreed word for each thing, used in the spec, the interface and the code. Without it, Claude and people slowly invent different names for the same thing.
 
 Split the design into its own `design.md` only when high-risk work makes it too long to read comfortably.
 
@@ -300,6 +309,16 @@ Keep the context, container and data diagrams current. Draw others only when the
 - **Bugs start with a failing test.** `/fix-bug` commits it first, then locks the tests so Claude must change the code.
 - **Go parallel only for work that shares no files,** with two or three sessions at most to begin with. Your review time is the limit.
 - **Give more freedom as the guardrails mature.** Auto mode suits routine slices once `CLAUDE.md`, policy skills, blocking hooks and tests are in place.
+
+**Before you leave Claude running** overnight, in CI or on a schedule, answer these for that specific task:
+
+- [ ] **Finish line:** what tells it that it's done? A spec, a failing test or a `/goal` condition
+- [ ] **Self-check:** what can it run to find its own mistakes? `make check`, the stop hook, a reviewer subagent
+- [ ] **Reach:** what can it touch? Deny rules, `--permission-mode dontAsk` with a list of allowed tools, the sandbox, its own worktree and branch
+- [ ] **Limit:** what ends a run that goes wrong? `--max-turns`, `--max-budget-usd` or a spend limit
+- [ ] **Sign-off:** where does the result arrive, and who approves it? A PR, and a named person
+
+If one has no answer, stay and watch, or make the task smaller. Protect the main branch first, and watch the first few runs of anything new.
 
 | Area | Expect from every slice |
 |---|---|
@@ -353,7 +372,7 @@ Testing isn't a phase after building. It is the loop Claude works in. There are 
 
 If the same finding appears twice, put the correction in `CLAUDE.md`, or in a hook if it must never happen.
 
-**5b. Release.**
+**5b. Release.** `/release` checks that the version is ready, agrees the stop conditions, and prepares the approval. A person starts the pipeline. It then watches production and records the result.
 
 ```mermaid
 flowchart LR
@@ -383,7 +402,10 @@ flowchart LR
 **G5, approve the release:**
 - [ ] Staging is healthy on this exact version
 - [ ] Rollback is tested and takes minutes
-- [ ] Someone is watching errors, latency and the business metric afterwards
+- [ ] Stop conditions are agreed as numbers before starting
+- [ ] Someone is named to watch errors, latency and the business metric
+
+**The release is finished** when the watch time ends with the numbers still normal, not when the pipeline turns green. If a stop condition is met, roll back first and investigate afterwards.
 
 ---
 
@@ -403,7 +425,7 @@ flowchart LR
 
 **Triage.** A person decides for each finding: fix now, schedule, or dismiss with a reason. Small fixes go through the PR gate. Larger ones become a new `intent.md`, and the loop starts again.
 
-**Routine work.** `/schedule` can run these and open PRs for review:
+**Routine work.** `/schedule` can run these and open PRs for review. Go through [the unattended checklist](#stage-3-build) for each one first:
 
 | How often | Task |
 |---|---|
@@ -421,7 +443,7 @@ flowchart LR
 | Followed the wrong steps | A change to the skill |
 | Broke a rule with no exceptions | A hook, permission or CI check |
 | Couldn't tell it was wrong | A new test |
-| Built the wrong thing | A better question in `capture-intent` or `write-spec` |
+| Built the wrong thing | A better question in `capture-intent` or `write-spec`, or a grilling next time |
 | Caused an incident | An eval, so it can't quietly come back |
 
 ---
@@ -519,7 +541,7 @@ You don't need twelve persona agents. A subagent runs the same kind of model, so
 
 | Role | Claude does | A person owns | How |
 |---|---|---|---|
-| Product / business analyst | Interviews, drafts, finds gaps | Value, priorities, real user contact | `capture-intent`, `write-spec`, `change-requirement` |
+| Product / business analyst | Interviews, drafts, finds gaps | Value, priorities, real user contact | `capture-intent`, `grill-me-to-capture-intent`, `write-spec`, `change-requirement` |
 | UI/UX designer | Flows, options, prototypes, accessibility checks | Taste, usability sessions | `write-spec`, `ux-standard`, `/design` |
 | Software architect | Options, trade-offs, diagrams, ADR drafts | Decisions that are hard to undo | `write-spec`, `api-standard` |
 | Project manager | Slices, dependencies, risks, status | Scope, dates, commitments | `write-plan`, `split-work`, `link-issue` |
@@ -527,7 +549,7 @@ You don't need twelve persona agents. A subagent runs the same kind of model, so
 | QA engineer | Test design, automation, spec review | Exploratory testing, release confidence | `verifier`, `spec-reviewer`, `/verify` |
 | Code reviewer | Bugs, simplification | Intent, maintainability, merge | `/code-review`, `REVIEW.md` |
 | Security engineer | Threat model, audit, scan triage | Accepting risk, external testing | `security-standard`, `security-auditor`, `scan-codebase` |
-| DevOps / cloud engineer | IaC, pipelines, cost estimates | Credentials, approvals, spending | `set-up-delivery`, `set-up-guardrails` |
+| DevOps / cloud engineer | IaC, pipelines, cost estimates | Credentials, approvals, spending | `set-up-delivery`, `set-up-guardrails`, `release` |
 | Reliability engineer | Investigation, runbooks, postmortem drafts | Restoring service, telling customers | `set-up-monitoring`, `diagnose-incident` |
 
 **What this can't cover.** Claude can't supply real user evidence, legal advice, accountability, or an independent human's judgment. Pay for expert help when the risk justifies it: a lawyer for contracts and privacy, a penetration tester before handling sensitive data, a specialist for a domain you don't know.
@@ -605,8 +627,8 @@ The playbook lists evals as needed before PR review. Working solo, start reviewi
 | Day 1 | `/get-started`, `/set-up-claude-md`, `/set-up-feedback-loop`, protected main branch |
 | Day 2 | `/set-up-guardrails`, walking skeleton in staging |
 | Week 1 | One real feature through every stage |
-| Week 2 | `/set-up-pr-review`, and tailor the three policy skills |
-| Before the first real release | `/set-up-delivery`, with a rehearsed rollback |
+| Week 2 | `/set-up-pr-review`, and confirm the decisions in the three policy skills |
+| Before the first real release | `/set-up-delivery`, with a rehearsed rollback. Then `/release` every time |
 | Before real users | `/set-up-monitoring`, production baseline, tested restore |
 | After about 20 merged changes | `/set-up-evals` |
 | After five features | Remove any step that never caught a problem or changed a decision |
@@ -636,11 +658,13 @@ Copy the skill folders into `.claude/skills/`. Templates and scripts are in each
 | Skill | Use it to | Starts by itself? |
 |---|---|---|
 | `/capture-intent` | Turn an idea, ticket or incident into `intent.md` | Yes |
-| `/write-spec` | Write requirements and design | Yes |
+| `/grill-me-to-capture-intent` | Do the same with a much tougher interview | No |
+| `/write-spec` | Write requirements and design, and keep the glossary | Yes |
 | `/write-plan` | Write `plan.md` | Yes |
 | `/build-slice` | Build one slice, tests first | No |
 | `/fix-bug` | Reproduce, lock the test, fix | Yes |
 | `/split-work` | Run independent slices in parallel; install subagents | No |
+| `/release` | Check, approve, watch and record a production release | No |
 | `/change-requirement` | Change an approved spec safely | Yes |
 | `/link-issue` | Point a GitHub issue or ticket at the files | No |
 
@@ -651,11 +675,11 @@ Copy the skill folders into `.claude/skills/`. Templates and scripts are in each
 | `/diagnose-incident` | Investigate read-only and write it up | Yes |
 | `/scan-codebase` | Scan everything, triage, route the findings | No |
 
-**Policies.** Claude applies these when the work matches. They are starter drafts, so tailor them.
+**Policies.** Claude applies these when the work matches. They hold only project decisions, not general good practice, which Claude already knows. The decisions are proposed defaults until you confirm them.
 
 `security-standard` · `api-standard` · `ux-standard`
 
-**Built into Claude Code, so there is no skill here:** `/init`, `/plan`, `/verify`, `/simplify`, `/code-review`, `/security-review`, `/ship`, `/steward`, `/batch`, `/schedule`, `/goal`.
+**Built into Claude Code, so there is no skill here:** `/init`, `/plan`, `/verify`, `/simplify`, `/code-review`, `/security-review`, `/ship`, `/steward`, `/batch`, `/schedule`, `/loop`, `/goal`.
 
 ---
 
@@ -665,7 +689,7 @@ How each "How to execute it" section of the playbook is carried out here.
 
 | Stage | Play | Steps in the playbook, in short | Where |
 |---|---|---|---|
-| 1 | Capture intent | Describe, brainstorm, write from a template, correct, commit | `capture-intent` 1 to 4 |
+| 1 | Capture intent | Describe, brainstorm, write from a template, correct, commit | `capture-intent` 1 to 4, or `grill-me-to-capture-intent` 1 to 5 |
 | 2 | Requirements and design | Load skills and intent, flag concerns, review against the idea, resolve with policy owners, commit, decide | `write-spec` 1 to 5 |
 | 3 | Plan mode | Ask for files, order and tests; question; iterate; commit; build; keep in sync | `write-plan` 1 to 7, `build-slice` 2 |
 | 3 | Auto mode | Fewer prompts once guardrails are mature | `build-slice`, "How much freedom" |
@@ -677,12 +701,12 @@ How each "How to execute it" section of the playbook is carried out here.
 | 4 | Continuous evals | Collect tasks, write checks, run on schedule and on change, gate, add from incidents | `set-up-evals` |
 | 5 | AI in PR review | Enable, write policy, human threshold, fix loop, feed back, tune monthly | `set-up-pr-review` |
 | 5 | Approval gates | List approvals, write as hooks, place by owner, explain each block | `set-up-guardrails` part B |
-| 5 | CI/CD | Read-only, then PRs, sandbox, tools per environment, tiers, rehearse rollback | `set-up-delivery` 1 to 4 |
+| 5 | CI/CD | Read-only, then PRs, sandbox, tools per environment, tiers, rehearse rollback | `set-up-delivery` 1 to 4, `release` |
 | 6 | Closing the loop | One metric, plain detector, tiers, trigger, write intent, triage, add eval | `set-up-monitoring`, `diagnose-incident` |
 | 6 | Codebase scans | Group, baseline, schedule, triage, small fix or intent, add eval, export | `scan-codebase` 1 to 9 |
 | 6 | Claude Tag on call | Investigate in the incident channel, keep lessons in Git | `diagnose-incident` does the work. The Slack setup itself isn't covered |
 
-**What this workflow adds:** the project profile, three lanes, requirement IDs with an automatic check, change control, ADRs, issue linking, and the cloud guide. **What it changes for small teams:** one person may hold several approver roles, and evals can come later.
+**What this workflow adds:** the project profile, three lanes, requirement IDs with an automatic check, change control, ADRs, the glossary, the grilling interview, issue linking, the release checklist, and the cloud guide. **What it changes for small teams:** one person may hold several approver roles, and evals can come later.
 
 ---
 
@@ -696,6 +720,9 @@ How each "How to execute it" section of the playbook is carried out here.
 - [Best practices](https://code.claude.com/docs/en/best-practices) and [commands](https://code.claude.com/docs/en/commands)
 - [Skills](https://code.claude.com/docs/en/skills), [subagents](https://code.claude.com/docs/en/sub-agents) and [hooks](https://code.claude.com/docs/en/hooks-guide)
 - [Local code review](https://code.claude.com/docs/en/code-review-local) and [GitHub Actions](https://code.claude.com/docs/en/github-actions)
+
+**Credit**
+- The interview method in `grill-me-to-capture-intent` is adapted from `grilling` in [Matt Pocock's skills](https://github.com/mattpocock/skills), MIT licence
 
 **Standards and methods to look up**
 - Requirements: ISO/IEC/IEEE 29148. Quality attributes: ISO/IEC 25010
