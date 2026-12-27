@@ -198,18 +198,23 @@ export function resolveWorkspaceRepos(workspaceFilePath, sharedDir) {
 }
 
 /**
- * Ensure the local Claude profile and its backup are gitignored in repoDir.
+ * Ensure the local Claude profile, its backup and the utility skill links are gitignored in repoDir.
  * Matches exact, non-comment, non-negated lines. Returns the entries that were added.
  */
 export function ensureGitignore(repoDir) {
   const gitignorePath = path.join(repoDir, '.gitignore');
-  const entries = ['.claude/settings.local.json', '.claude/settings.local.json.bak'];
+  const entries = [
+    '.claude/settings.local.json',
+    '.claude/settings.local.json.bak',
+    // No trailing slash: a symlink is not matched by a directory-only pattern.
+    ...[...LINKED_SKILLS].map((skill) => `.claude/skills/${skill}`),
+  ];
   const current = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
   const lines = current.split(/\r?\n/).map((l) => l.trim());
   const missing = entries.filter((e) => !lines.includes(e) && !lines.includes('/' + e));
   if (missing.length > 0) {
     const sep = current === '' || current.endsWith('\n') ? '' : '\n';
-    fs.appendFileSync(gitignorePath, `${sep}\n# Claude Code active local profile\n${missing.join('\n')}\n`);
+    fs.appendFileSync(gitignorePath, `${sep}\n# Claude Code local files\n${missing.join('\n')}\n`);
   }
   return missing;
 }
@@ -256,24 +261,57 @@ export function listSharedSkills(sharedSkillsDir) {
     .map((d) => d.name);
 }
 
+// Utility skills are symlinked, because they resolve their own link to write into claude-shared.
+// Every other skill is copied, so the repository owns it and teammates and CI get it from Git.
+const LINKED_SKILLS = new Set(['sync-openrouter-models', 'sync-openrouter-models-v2']);
+
 /**
- * Link every shared skill into <repo>/.claude/skills. Creates the directory if missing.
- * Never touches real (non-symlink) entries or skills that are not defined in the shared folder.
+ * Install every shared skill into <repo>/.claude/skills: utility skills as symlinks, the rest as copies.
+ * An existing copy of a shared workflow skill is replaced, so local edits to it are lost.
+ * Skills that are not in the shared folder are never touched.
  */
-export function linkSkills(repo, sharedSkillsDir) {
+export function installSkills(repo, sharedSkillsDir) {
   const repoSkillsDir = path.join(repo.dir, '.claude', 'skills');
   fs.mkdirSync(repoSkillsDir, { recursive: true });
   for (const skill of listSharedSkills(sharedSkillsDir)) {
-    const linkPath = path.join(repoSkillsDir, skill);
-    const target = path.join(sharedSkillsDir, skill);
-    const st = fs.lstatSync(linkPath, { throwIfNoEntry: false });
-    if (st?.isSymbolicLink() && fs.realpathSync(linkPath, { throwIfNoEntry: false }) === fs.realpathSync(target)) {
-      console.log(`= [${repo.name}] .claude/skills/${skill} already linked`);
+    const dest = path.join(repoSkillsDir, skill);
+    const source = path.join(sharedSkillsDir, skill);
+    const st = fs.lstatSync(dest, { throwIfNoEntry: false });
+
+    if (LINKED_SKILLS.has(skill)) {
+      if (st?.isSymbolicLink() && fs.existsSync(dest) && fs.realpathSync(dest) === fs.realpathSync(source)) {
+        console.log(`= [${repo.name}] .claude/skills/${skill} already linked`);
+        continue;
+      }
+      const t = safeSymlink(dest, source, repo.name);
+      if (t) console.log(`✓ [${repo.name}] Linked .claude/skills/${skill} -> ${t}`);
       continue;
     }
-    const t = safeSymlink(linkPath, target, repo.name);
-    if (t) console.log(`✓ [${repo.name}] Linked .claude/skills/${skill} -> ${t}`);
+
+    // Never delete the source: .claude or .claude/skills may itself be a link into claude-shared.
+    const resolved = path.join(fs.realpathSync(repoSkillsDir), skill);
+    if (resolved === fs.realpathSync(source)) {
+      console.warn(`⚠ [${repo.name}] Skipped .claude/skills/${skill}: it already resolves to the shared source`);
+      continue;
+    }
+    if (st?.isSymbolicLink()) fs.unlinkSync(dest);
+    else if (st) fs.rmSync(dest, { recursive: true });
+    fs.cpSync(fs.realpathSync(source), dest, { recursive: true, filter: (f) => path.basename(f) !== '.DS_Store' });
+    console.log(`✓ [${repo.name}] ${st ? 'Replaced' : 'Copied'} .claude/skills/${skill}`);
   }
+}
+
+/** Copy the workflow document into <repo>/docs, keeping the repository's own copy if it has one. */
+export function copyWorkflowDoc(repo, sharedDir) {
+  const rel = path.join('docs', 'AI-NATIVE-SDLC.md');
+  const dest = path.join(repo.dir, rel);
+  if (fs.lstatSync(dest, { throwIfNoEntry: false })) {
+    console.log(`= [${repo.name}] ${rel} already exists (kept)`);
+    return;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(path.join(sharedDir, rel), dest);
+  console.log(`✓ [${repo.name}] Copied ${rel}`);
 }
 
 /** readline helper: ask(question) resolves with the answer, or exits if input closes first. */

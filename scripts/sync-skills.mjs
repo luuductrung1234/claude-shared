@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, linkSkills, createAsk } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, installSkills, copyWorkflowDoc, ensureGitignore, createAsk } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -42,8 +42,13 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
   }
 
   console.log('');
-  for (const repo of targets) linkSkills(repo, sharedSkillsDir);
-  console.log('\nDone! Shared skills synced (real folders and non-shared skills were left untouched).');
+  for (const repo of targets) {
+    installSkills(repo, sharedSkillsDir);
+    copyWorkflowDoc(repo, sharedDir);
+    const added = ensureGitignore(repo.dir);
+    if (added.length > 0) console.log(`✓ [${repo.name}] Added ${added.join(', ')} to .gitignore`);
+  }
+  console.log('\nDone! Shared skills synced (shared skill copies were replaced; non-shared skills were left untouched).');
 })().catch((e) => {
   console.error(`Error: ${e.message}`);
   process.exit(1);

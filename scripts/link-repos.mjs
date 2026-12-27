@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore, renderProfile, linkSkills } from './workspace-utils.mjs';
+import { selectWorkspaceFile, resolveWorkspaceRepos, parseArgs, safeSymlink, ensureGitignore, renderProfile, installSkills, copyWorkflowDoc } from './workspace-utils.mjs';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
@@ -36,8 +36,9 @@ const { sharedDir, explicitWs } = parseArgs(process.argv, scriptsDir);
     const repoClaudeDir = path.join(repo.dir, '.claude');
     fs.mkdirSync(repoClaudeDir, { recursive: true });
 
-    // 1. Symlink each shared skill folder (never deletes real files/dirs)
-    linkSkills(repo, sharedSkillsDir);
+    // 1. Copy the shared skills (symlink the utility ones) and the workflow document
+    installSkills(repo, sharedSkillsDir);
+    copyWorkflowDoc(repo, sharedDir);
 
     // 2. Symlink shared scripts folder
     const t = safeSymlink(path.join(repoClaudeDir, 'scripts'), scriptsDir, repo.name);
