@@ -62,7 +62,7 @@ This repository, `claude-shared`, holds the shared setup: every skill in [skills
    ```
 
 3. **Set up your multi-repository workspace.** Copy `workspaces/project-alpha.code-workspace` to a new `.code-workspace` file in `workspaces/`. List your repositories under `folders`, with paths relative to `workspaces/` (such as `../../repo-frontend`). Keep `"claude-shared": { "path": ".." }` and the `"tasks"` block. Then open the file in VS Code.
-4. **Add the skills to every repository.** Press **Cmd+Shift+P -> Tasks: Run Task -> Claude Code: Link Shared Skills & StatusLine to Workspace Repos**. In each repository this:
+4. **Add the skills to every repository.** Press **Cmd+Shift+P -> Tasks: Run Task -> Claude Code: Link Shared Skills & StatusLine to Workspace Repos**. Pick one repository, or press Enter for all of them. In each one you pick, this:
    - copies the workflow skills into `.claude/skills/`
    - links the utility skills (`sync-openrouter-models` and `sync-openrouter-models-v2`) there
    - copies the workflow document to `docs/AI-NATIVE-SDLC.md`
