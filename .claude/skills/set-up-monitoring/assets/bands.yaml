@@ -1,0 +1,10 @@
+# Read by detect.py. Change thresholds here, by PR.
+metric: error_rate_5xx
+direction: up          # up: high is bad. down: low is bad
+baseline_readings: 720 # 30 days of hourly readings
+minimum_readings: 48   # say nothing until there is this much history
+sigma_floor: 0.01      # in the metric's units, so a very flat metric doesn't alert on noise
+tiers:
+  1: log
+  2: diagnose
+  3: propose

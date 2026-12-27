@@ -1,0 +1,11 @@
+{
+  "name": "invite-does-not-duplicate",
+  "source": "PR #42",
+  "from": "0000000000000000000000000000000000000000",
+  "prompt": "When someone invites an email address that already has a pending invite, re-send the existing one instead of creating a second.",
+  "may_change": ["src/invites/", "tests/"],
+  "checks": [
+    { "name": "hidden behaviour test", "run": "cp \"$EVALS_DIR/files/invites_hidden.test.ts\" tests/ && make check" },
+    { "name": "criterion is cited", "run": "grep -rq 'AC-001-02-1' tests/" }
+  ]
+}

@@ -1,0 +1,93 @@
+name: Monitor
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: monitor
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tier: ${{ steps.detect.outputs.tier }}
+      open: ${{ steps.detect.outputs.open }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: pip install pyyaml
+      - id: detect
+        run: |
+          set -o pipefail
+          scripts/monitoring/fetch.sh | python3 scripts/monitoring/detect.py scripts/monitoring/bands.yaml | tee finding.json
+          echo "tier=$(jq .tier finding.json)" >> "$GITHUB_OUTPUT"
+          echo "open=$(gh pr list --head incident/monitor --state open --json number --jq length)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METRICS_TOKEN: ${{ secrets.METRICS_READ_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finding
+          path: finding.json
+
+  diagnose: # read-only: this job can't push or open a PR
+    needs: detect
+    if: needs.detect.outputs.tier >= 2 && needs.detect.outputs.open == 0
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 200
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: finding
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: |
+          set -o pipefail
+          claude -p "/diagnose-incident finding.json - nobody is available to answer questions" \
+            --allowedTools "Read,Grep,Glob,Write,Bash(git log *),Bash(git show *)" \
+            --permission-mode dontAsk --max-turns 40 | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-intent
+          path: docs/specs/*/intent.md
+
+  propose: # opens the PR, and never runs Claude
+    needs: [detect, diagnose]
+    if: needs.detect.outputs.tier == 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: draft-intent
+          path: docs/specs
+      - run: |
+          git config user.name "monitor"
+          git config user.email "monitor@users.noreply.github.com"
+          git switch -c incident/monitor
+          git add docs/specs
+          git diff --cached --quiet && { echo "No intent was drafted"; exit 1; }
+          git commit -m "Draft intent from monitoring"
+          git push --force origin incident/monitor
+          gh pr create --title "Draft intent: unusual metric" --body "Drafted from a monitoring finding. Triage: fix now, schedule, or dismiss with a reason." --head incident/monitor
+        env:
+          GH_TOKEN: ${{ github.token }}

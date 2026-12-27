@@ -1,0 +1,31 @@
+name: Evals
+on:
+  pull_request:
+    paths: ["CLAUDE.md", ".claude/**", "evals/**"]
+  schedule:
+    - cron: "23 18 * * 0" # weekly, in UTC. Make it nightly if the budget allows
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    # Pull requests from forks don't receive the API key
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # evals start from old commits
+          persist-credentials: false
+      # Add your language and cache setup here
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: python3 scripts/run_evals.py --threshold 1.0
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -1,0 +1,29 @@
+name: Deploy staging
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # OIDC sign-in to the cloud, no stored keys
+
+concurrency:
+  group: deploy-staging
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      VERSION: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      # Add your cloud's OIDC login action here, using the staging role
+      - run: make image
+      - run: make deploy ENV=staging
+      - run: make smoke ENV=staging

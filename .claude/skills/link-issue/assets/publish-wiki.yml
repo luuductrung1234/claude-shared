@@ -1,0 +1,49 @@
+# One way: repository to wiki. Create the wiki's first page by hand before the first run.
+name: Publish docs to wiki
+on:
+  push:
+    branches: [main]
+    paths: ["docs/specs/**", "docs/adr/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-wiki
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: wiki
+      - name: Copy as flat pages, such as 001-team-invites-spec.md
+        run: |
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA"
+          publish() { # file, page name
+            { printf '> Published from [the repository](%s/%s). Edits here are overwritten.\n\n' "$source_url" "$1"
+              cat "repo/$1"; } > "wiki/$2.md"
+          }
+          for file in repo/docs/specs/*/*.md; do
+            [ -e "$file" ] || continue
+            publish "${file#repo/}" "$(basename "$(dirname "$file")")-$(basename "$file" .md)"
+          done
+          for file in repo/docs/adr/*.md; do
+            [ -e "$file" ] || continue
+            publish "${file#repo/}" "adr-$(basename "$file" .md)"
+          done
+      - name: Commit and push
+        working-directory: wiki
+        run: |
+          git config user.name "docs publisher"
+          git config user.email "docs@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -m "Publish from $GITHUB_SHA" && git push; }

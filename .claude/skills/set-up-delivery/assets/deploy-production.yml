@@ -1,0 +1,30 @@
+name: Deploy production
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Full commit SHA already running in staging
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.version }}
+      # Add your cloud's OIDC login action here, using the production role
+      - run: make verify-staged # fails unless this image exists and passed staging
+      - run: make deploy ENV=production
+      - run: make smoke ENV=production
