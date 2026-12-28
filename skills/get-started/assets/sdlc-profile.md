@@ -29,17 +29,42 @@ Always use the high-risk lane for:
 ## Technology
 - Stack:
 - Cloud and infrastructure tool:
-- Code host and CI:
+
+## Tools
+Platform file: `platforms/github.md`
+
+| Role | Tool | How Claude reaches it | Proven on |
+|---|---|---|---|
+| Code host | GitHub | git, `gh`, GitHub MCP server `github` | |
+| CI/CD | GitHub Actions | `gh`, GitHub MCP | |
+| Tracker | GitHub Issues | GitHub MCP, `/link-issue` | |
+| Board | GitHub Project: URL | GitHub MCP, read only | |
+| Issue and board sync | `sync-issues.yml` / none | `gh workflow run`. Board token: GitHub App / classic token, expires on: | |
+| Docs for readers outside the repository | Repository / GitHub wiki | | |
 
 ## System of record
-| Artifact | Official copy | Linked copy |
+One official copy of each item. Everything else shows a copy or a link, and is never edited by hand.
+
+| Item | Official copy | Shown in |
 |---|---|---|
 | Intent, spec, plan | Repository, `docs/specs/NNN-name/` | |
-| Tickets | | |
+| Feature stage, slice status | `Status:` lines on main, and the PR's state | |
+| Ideas and bug reports, before an intent | | |
+| Quick-lane fixes | | |
+| Discussion, assignee, priority | | |
 | Incidents | | |
 
 ## Rules that apply
 Privacy, contract, audit or industry rules, with a link to each source:
+
+## Harness
+| Layer | What is installed | Proven on |
+|---|---|---|
+| Claude Code hooks and permissions | | |
+| Git hooks | | |
+| CI guardrails | | |
+| Branch rules and code owners | | |
+| Managed settings (Controlled) | | |
 
 ## Plays in use
 | Play | Status | Date |

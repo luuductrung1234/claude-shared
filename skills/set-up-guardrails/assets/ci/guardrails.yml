@@ -1,0 +1,47 @@
+name: Guardrails
+# Repeats the git hooks on the server, where --no-verify and a clone without hooks can't skip them,
+# and proves the Claude Code hooks still block what they should.
+# Required on main by the ruleset in .github/rulesets/main.json. It works from day one,
+# before the project has tests, so it can be required at once.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardrails-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # every commit of the branch, for the plan check
+          persist-credentials: false
+      - name: Find the base
+        id: base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          BASE="${PR_BASE:-$PUSH_BEFORE}"
+          if ! git rev-parse -q --verify "$BASE^{commit}" >/dev/null; then BASE=$(git rev-list --max-parents=0 HEAD | tail -n 1); fi
+          echo "sha=$BASE" >> "$GITHUB_OUTPUT"
+      - name: No credentials in the change
+        run: scripts/guardrails/scan-secrets.sh --range "${{ steps.base.outputs.sha }}"
+      - name: Protected files unchanged
+        env:
+          PROTECTED_MAIN: ${{ steps.base.outputs.sha }}
+        run: scripts/guardrails/protected-paths.sh --range "${{ steps.base.outputs.sha }}"
+      - name: plan.md matches the code, commit by commit
+        # Pull requests only: a squash merge joins the plan commit and the code on main
+        if: github.event_name == 'pull_request'
+        run: scripts/guardrails/plan-sync.sh --range "${{ steps.base.outputs.sha }}"
+      - name: Hooks still block what they should
+        run: scripts/guardrails/test-guardrails.sh

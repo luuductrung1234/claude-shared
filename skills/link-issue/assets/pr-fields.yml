@@ -1,0 +1,29 @@
+# Every PR names its feature and slice, so sync-issues.yml can move the right card. No secrets, no write access.
+# Separate from sync-issues.yml, so a skipped copy of this job can't pass as the required check.
+name: PR fields
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-fields-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-fields:
+    # Bots such as Dependabot don't fill in the template. A skipped job counts as passed
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: The PR names its feature and slice, or says none
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/issues/sync_issues.py --check-pr-body

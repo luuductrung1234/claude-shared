@@ -1,0 +1,16 @@
+# Changes to the harness and the workflow need approval from its owner.
+# Replace OWNER with a GitHub user (@name) or team (@org/team). Then turn on
+# "Require review from Code Owners" in .github/rulesets/main.json once there are two people.
+/.claude/                @OWNER
+/.githooks/              @OWNER
+/scripts/guardrails/     @OWNER
+/scripts/issues/         @OWNER
+/.github/                @OWNER
+/.mcp.json               @OWNER
+/CLAUDE.md               @OWNER
+/REVIEW.md               @OWNER
+/docs/sdlc-profile.md    @OWNER
+/docs/AI-NATIVE-SDLC.md  @OWNER
+/evals/                  @OWNER
+# Sensitive areas from the profile, each with its owner, for example:
+# /src/payments/         @org/payments-owners

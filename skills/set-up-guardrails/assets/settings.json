@@ -3,49 +3,81 @@
     "allow": [
       "Bash(make check)",
       "Bash(make test)",
-      "Bash(make trace)"
+      "Bash(make trace)",
+      "Bash(make guardrails)"
     ],
     "ask": [
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.githooks/**)",
+      "Edit(/scripts/guardrails/**)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/.github/rulesets/**)",
+      "Edit(/.github/CODEOWNERS)",
+      "Edit(/.mcp.json)"
     ],
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.local)",
-      "Read(./.env.production)",
-      "Read(./secrets/**)",
+      "Read(/.env)",
+      "Read(/.env.local)",
+      "Read(/.env.production)",
+      "Read(/secrets/**)",
+      "Bash(gh pr merge *)",
       "Bash(gh workflow run deploy-production.yml *)",
       "Bash(terraform apply *)",
       "Bash(terraform destroy *)",
       "Bash(pulumi up *)",
       "Bash(pulumi destroy *)",
       "Bash(kubectl apply *)",
-      "Bash(kubectl delete *)"
+      "Bash(kubectl delete *)",
+      "mcp__*__merge_pull_request",
+      "mcp__*__push_files",
+      "mcp__*__create_or_update_file",
+      "mcp__*__delete_file"
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.sh" }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-files.sh"
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/test-lock.sh"
-          }
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-files.sh" },
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/test-lock.sh" }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh" }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__(pull_request_review_write|create_pull_request_review|create_and_submit_pull_request_review|submit_pending_pull_request_review)",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/no-agent-approval.sh" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-on-edit.sh" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-on-stop.sh",
-            "timeout": 300
-          }
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-on-stop.sh", "timeout": 300 }
         ]
       }
     ]

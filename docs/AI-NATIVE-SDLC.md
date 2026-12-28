@@ -5,9 +5,9 @@ A standard workflow for building software with Claude Code, from first idea to p
 - **Works for:** web, mobile, API, data and internal tools, on AWS, Azure or Google Cloud
 - **Needs:** Claude Code, Git and a CI service (examples use GitHub)
 - **Comes with:** 24 skills in `.claude/skills/`, which hold the steps, templates and scripts. This file explains the process, and the skills carry it out.
-- **Checked against the playbook and Claude Code docs:** 27 December 2026
+- **Checked against the playbook and Claude Code docs:** 28 December 2026
 
-**Start here:** copy the skills into your repository, open Claude Code and type `/get-started`.
+**Start here:** copy the skills into your repository, open Claude Code and type `/get-started`. After one approval it connects GitHub and installs the whole guardrail harness.
 
 **Contents**
 
@@ -43,7 +43,7 @@ flowchart LR
 
 | Stage | Question it answers | Skill | Output in the repo | A person decides |
 |---|---|---|---|---|
-| Setup, once | Can Claude build and check this repo by itself? | `/get-started` and the `/set-up-` skills | Profile, `CLAUDE.md`, checks, hooks, CI | Level, stack, guardrails |
+| Setup, once | Can Claude build and check this repo by itself? | `/get-started` and the `/set-up-` skills | Profile, `CLAUDE.md`, checks, the guardrail harness, GitHub connection | Level, stack, guardrails |
 | 1. Plan | Is this worth doing? | `/capture-intent` or `/grill-me-to-capture-intent` | `intent.md` | **G1:** accept the intent |
 | 2. Design | What must it do, and how will it work? | `/write-spec` | `spec.md`, ADRs, mockups | **G2:** approve the spec |
 | 3. Build | In what order, and does each part work? | `/write-plan`, `/build-slice` | `plan.md`, code, tests | **G3:** accept the plan |
@@ -104,13 +104,20 @@ Each stage ends by committing a file, and the next stage starts by reading it. T
 ├── CLAUDE.md                     # What Claude can't learn from the code. Under a page
 ├── REVIEW.md                     # Rules for AI review of PRs
 ├── Makefile                      # One set of commands for people, Claude, hooks and CI
+├── .mcp.json                     # The GitHub MCP server, shared. Each person sets GITHUB_PAT
 ├── .claude/
 │   ├── settings.json             # Permissions and hooks (committed)
 │   ├── agents/                   # verifier, spec-reviewer, security-auditor, researcher
-│   ├── hooks/                    # protect-files, test-lock, check-on-stop
+│   ├── hooks/                    # session-start, protect-files, test-lock, guard-bash,
+│   │                             # no-agent-approval, format-on-edit, check-on-stop
 │   ├── rules/                    # Rules for one folder, such as infra.md
 │   └── skills/                   # This workflow
-├── .github/                      # Workflows and the PR template
+├── .githooks/                    # pre-commit, pre-push. Turned on by make setup
+├── .github/
+│   ├── workflows/                # ci.yml, guardrails.yml, evals.yml, deploy-*.yml
+│   ├── rulesets/main.json        # Branch rules for main, applied with gh api
+│   ├── CODEOWNERS                # Who approves the harness and sensitive areas
+│   └── pull_request_template.md
 ├── docs/
 │   ├── AI-NATIVE-SDLC.md         # This file
 │   ├── sdlc-profile.md           # Team, level and approvers. The skills read it
@@ -122,7 +129,8 @@ Each stage ends by committing a file, and the next stage starts by reading it. T
 │   └── operations/               # releases.md, runbooks/, postmortems/, security/
 ├── evals/                        # Tasks that test the Claude setup itself
 ├── infra/                        # modules/, environments/{dev,staging,production}
-├── scripts/                      # check_trace.py, run_evals.py, monitoring/
+├── scripts/                      # check_trace.py, run_evals.py, monitoring/,
+│                                 # guardrails/ (plan-sync, scan-secrets, protected-paths, test-guardrails)
 ├── src/                          # Or apps/ and packages/ in a monorepo
 └── tests/                        # unit/, integration/, contract/, e2e/, performance/
 ```
@@ -147,7 +155,7 @@ If a client needs a formal SRS or SDS, ask Claude to compile it from these files
 
 | Setup | How it works |
 |---|---|
-| Repository is official (default) | Tickets link to the files at a commit. `/link-issue` does this |
+| Repository is official (default) | Tickets link to the files at a commit. With GitHub Issues, `sync-issues.yml` also shows stage and slice status in issues and a project board, one way, from the `Status:` lines and PR state. Otherwise `/link-issue` does it by hand |
 | Tracker is official | Claude reads the ticket first and writes the outcome back |
 | Linked only | Each side holds the other's ID. A starting point, not a goal |
 
@@ -218,11 +226,60 @@ Each skill holds the full steps. This section explains what matters at each stag
 
 **Goal:** a new Claude session can set up, run, test and check the project without help.
 
-1. `/get-started` asks about team, project type and risk, then writes `docs/sdlc-profile.md` and proposes only the setup you need.
-2. `/set-up-claude-md`, then `/set-up-feedback-loop`, then `/set-up-guardrails`.
+1. `/get-started` asks about team, project type and risk, and proposes only the setup you need.
+2. After one approval, it sets up in the same session:
+   - writes `docs/sdlc-profile.md`
+   - connects GitHub through its MCP server
+   - writes `CLAUDE.md` and the feedback loop
+   - installs the guardrail harness below and PR review
+   - if you follow work in GitHub Issues, guides you through the project board and the CI job that keeps both in step
+   - proves each step works
+
+   It asks again before anything that changes the repository for others, such as branch rules or labels.
 3. Build a walking skeleton: one page, one endpoint, one table, one test, deployed to a real staging environment. Deployment problems then surface while the system is tiny.
 
-**Done when:** a fresh clone passes `make setup && make check`, and each guardrail has been triggered on purpose.
+**Done when:**
+- a fresh clone passes `make setup && make check`
+- `make guardrails` triggers every guardrail on purpose and each behaves as expected
+- the `guardrails` check is required on main
+
+#### The guardrail harness
+
+A rule that must never be broken needs more than advice. Each one sits at the earliest layer that can see it, with a backstop at a layer that can't be skipped. `/set-up-guardrails` holds the files.
+
+| Layer | Runs | Can be skipped by |
+|---|---|---|
+| **Claude Code hooks and permissions** | On each edit, command and MCP call Claude makes | People, and a session started in a subfolder |
+| **Git hooks** | On each commit and push, by people and Claude | `--no-verify`, which Claude is blocked from using, or a clone without `make setup` |
+| **CI** | On each PR | A PR that edits the workflow or check scripts it runs. Code-owner review closes this |
+| **Branch rules and code owners** | On merge | Repository admins |
+| **Managed settings** (Controlled) | On each session on the machine | Only the admin who sets them |
+| **Credentials** | Always | Nothing. See 8.5 |
+
+**Where each rule lives**
+
+| Rule | Claude Code | Git | CI and server |
+|---|---|---|---|
+| Secrets files are read and edited only by people | `protect-files`, `guard-bash`, deny rules | | Managed sandbox credentials (Controlled) |
+| No credentials in the code | `protect-files` | `scan-secrets` | `guardrails` job, `make security` |
+| Generated code changes only by regenerating | `protect-files` | | |
+| Migrations already on main are never edited | `protect-files` | `protected-paths` | `guardrails` job |
+| `plan.md` matches the code | | `plan-sync` on each commit | `guardrails` job, commit by commit |
+| Tests aren't weakened during a fix | `test-lock` | | `REVIEW.md` |
+| Changed files are formatted and linted | `format-on-edit` | | `ci.yml` |
+| Claude doesn't stop with failing checks | `check-on-stop` | `pre-push` runs `make check` | `ci.yml` required |
+| The git hooks stay on | `guard-bash` blocks `--no-verify` and hook changes; `session-start` warns | | `guardrails` job repeats them |
+| Main changes only through a PR | `guard-bash` | `pre-push` | Ruleset |
+| Claude never merges or approves | `guard-bash`, `no-agent-approval`, deny rules | | Ruleset approvals, `CODEOWNERS` |
+| Infrastructure and production change only through CI, started by a person | `guard-bash`, deny rules, `release-gate` | | Environment approvals, credentials |
+| Claude edits the harness only with the person's OK | Ask rules on `.claude/`, `.githooks/`, `.github/`, `.mcp.json` | | `CODEOWNERS`, `test-guardrails` in CI |
+| Rules engineers can't switch off | | | Managed settings (Controlled) |
+
+`make guardrails` runs `scripts/guardrails/test-guardrails.sh`. It triggers each guardrail with one case that must be blocked, one that must pass, and broken input. CI runs it too, so a hook broken by mistake fails the PR.
+
+**On a private GitHub repository with a free plan,** GitHub enforces no rulesets or branch protection. CI still reports, but nothing blocks the merge. `/get-started` records that gap in the profile.
+
+**Start Claude Code at the repository root.** Project settings load from the folder a session starts in. In a subfolder the Claude Code layer is missing, and only git hooks, CI and branch rules hold.
 
 ---
 
@@ -302,7 +359,7 @@ Keep the context, container and data diagrams current. Draw others only when the
 - [ ] Each slice names its proof
 - [ ] High-risk: a technical reviewer has accepted it
 
-**Then build one slice per session** with `/build-slice`. Commit `plan.md` before the code. If the build departs from it, update it in the same commit.
+**Then build one slice per session** with `/build-slice`. Commit `plan.md` before the code. If the build departs from it, update it in the same commit. While a slice is `In progress`, the `plan-sync` git hook blocks code files the plan doesn't name, until the same commit records them under "Departures from the plan". CI repeats the check for each commit of the PR.
 
 - **Read the tests before the code.** If they are weak, a green result means nothing.
 - **Watch the first minute.** Press `Esc` when Claude drifts. After two failed corrections, use `/clear` and write a better request.
@@ -363,7 +420,7 @@ Testing isn't a phase after building. It is the loop Claude works in. There are 
 **How to read a diff made by AI.** Look hardest at what tools miss. Is this the right behaviour? Was anything changed outside the slice? Is there a new dependency, and is it real and maintained? Is an error swallowed? Could you explain this code during an incident at 3 a.m.? If not, don't merge it.
 
 **G4, approve the merge:**
-- [ ] CI is green, including security and traceability
+- [ ] CI is green, including security, traceability and guardrails
 - [ ] The PR shows evidence for each criterion
 - [ ] Important findings are fixed or answered
 - [ ] `plan.md`, diagrams and runbooks match what was built
@@ -568,7 +625,7 @@ The files, IDs, stages and commands stay the same. Only approvals and controls c
 | G5 | You start the pipeline | Author releases, team watches | Release manager, enforced by a gate |
 | High-risk work | Outside reviewer | Second engineer | Security or platform owner |
 | Policy skills | You own all of them | One named owner each | Policy owner signs off each change |
-| Guardrails | Project settings | Project settings, reviewed like code | Managed settings that engineers can't switch off |
+| Guardrails | Project hooks, git hooks, CI guardrails, ruleset without required approval | The same, plus one approval and `CODEOWNERS` for the harness | The same, plus code-owner approval and managed settings that engineers can't switch off |
 | Sharing skills | In the repository | In the repository | A plugin, with evals before each release |
 | CI credential for Claude | Your own token or API key | Shared key owned by the organisation | Workload identity federation |
 
@@ -602,7 +659,7 @@ All of these can be read from Git, PR and incident history. Lines of code and nu
 
 ## 12. How to adopt this
 
-Don't set up everything on the first day. Some plays depend on others:
+Don't set up everything on the first day. `/get-started` installs the base and the guardrail harness. The rest waits until it is needed. Some plays depend on others:
 
 ```mermaid
 flowchart LR
@@ -624,10 +681,10 @@ The playbook lists evals as needed before PR review. Working solo, start reviewi
 
 | When | Do |
 |---|---|
-| Day 1 | `/get-started`, `/set-up-claude-md`, `/set-up-feedback-loop`, protected main branch |
-| Day 2 | `/set-up-guardrails`, walking skeleton in staging |
+| Day 1 | `/get-started`: profile, GitHub connection, `CLAUDE.md`, feedback loop, guardrail harness, protected main branch |
+| Day 2 | Walking skeleton in staging |
 | Week 1 | One real feature through every stage |
-| Week 2 | `/set-up-pr-review`, and confirm the decisions in the three policy skills |
+| Week 2 | Confirm the decisions in the three policy skills. Tune `REVIEW.md` after the first few PRs |
 | Before the first real release | `/set-up-delivery`, with a rehearsed rollback. Then `/release` every time |
 | Before real users | `/set-up-monitoring`, production baseline, tested restore |
 | After about 20 merged changes | `/set-up-evals` |
@@ -639,15 +696,15 @@ The playbook lists evals as needed before PR review. Working solo, start reviewi
 
 Copy the skill folders into `.claude/skills/`. Templates and scripts are in each skill's `assets/` folder, so there is one copy of each.
 
-**Set up.** Only a person can start these.
+**Set up.** Only a person can start these. `/get-started` follows the ones its level needs in its own session.
 
 | Skill | Creates |
 |---|---|
-| `/get-started` | Project profile and a tailored setup plan |
+| `/get-started` | Project profile, GitHub connection, and the setup below for the chosen level, after one approval |
 | `/set-up-claude-md` | A short, accurate `CLAUDE.md`, and later corrections |
 | `/set-up-feedback-loop` | `Makefile`, CI, traceability check |
 | `/set-up-policy-skill` | A skill from one written policy |
-| `/set-up-guardrails` | Hooks, permissions, release gate |
+| `/set-up-guardrails` | The harness: Claude Code hooks and permissions, git hooks, CI guardrails, branch rules, `CODEOWNERS`, release gate, managed settings |
 | `/set-up-pr-review` | `REVIEW.md`, PR template, review rules, monthly tuning |
 | `/set-up-evals` | Eval suite and runner; adds one eval after an incident |
 | `/set-up-delivery` | Pipelines, environments, rollback rehearsal |
@@ -691,11 +748,11 @@ How each "How to execute it" section of the playbook is carried out here.
 |---|---|---|---|
 | 1 | Capture intent | Describe, brainstorm, write from a template, correct, commit | `capture-intent` 1 to 4, or `grill-me-to-capture-intent` 1 to 5 |
 | 2 | Requirements and design | Load skills and intent, flag concerns, review against the idea, resolve with policy owners, commit, decide | `write-spec` 1 to 5 |
-| 3 | Plan mode | Ask for files, order and tests; question; iterate; commit; build; keep in sync | `write-plan` 1 to 7, `build-slice` 2 |
+| 3 | Plan mode | Ask for files, order and tests; question; iterate; commit; build; keep in sync | `write-plan` 1 to 7, `build-slice` 2. Step 7's "use a hook" is `plan-sync` in the git hook and CI |
 | 3 | Auto mode | Fewer prompts once guardrails are mature | `build-slice`, "How much freedom" |
 | 3 | `CLAUDE.md` | Init, trim, commit, correct after two mistakes, keep under a page | `set-up-claude-md` |
 | 3 | Skills | Pick a policy, write, place, test triggering, get sign-off, roll out | `set-up-policy-skill` 1 to 7 |
-| 3 | Build-time hooks | Protect paths, format, keep credentials out, repeat in CI | `set-up-guardrails` part A |
+| 3 | Build-time hooks | Protect paths, format, keep credentials out, repeat in CI | `set-up-guardrails` parts A, C and D |
 | 3 | Parallel sessions | Split by files, worktrees, two or three, repeated jobs as subagents | `split-work` 1 to 3 |
 | 4 | Feedback loop | One command, healthy output, clear target, failing test first, screenshots, part of done, protect tests | `set-up-feedback-loop`, `fix-bug`, `build-slice` 2 and 3 |
 | 4 | Continuous evals | Collect tasks, write checks, run on schedule and on change, gate, add from incidents | `set-up-evals` |
@@ -706,7 +763,40 @@ How each "How to execute it" section of the playbook is carried out here.
 | 6 | Codebase scans | Group, baseline, schedule, triage, small fix or intent, add eval, export | `scan-codebase` 1 to 9 |
 | 6 | Claude Tag on call | Investigate in the incident channel, keep lessons in Git | `diagnose-incident` does the work. The Slack setup itself isn't covered |
 
-**What this workflow adds:** the project profile, three lanes, requirement IDs with an automatic check, change control, ADRs, the glossary, the grilling interview, issue linking, the release checklist, and the cloud guide. **What it changes for small teams:** one person may hold several approver roles, and evals can come later.
+**Guardrails compared with the playbook**
+
+Reviewed on 28 December 2026 against every hook, permission, gate and setting the playbook names.
+
+| Playbook control | Stage | Here | Status |
+|---|---|---|---|
+| Plan mode: no edits until the plan is accepted | 3 | `write-plan`, `/plan` | Had |
+| A hook keeps `plan.md` and the code in step | 3 | `plan-sync` in pre-commit and CI | Added |
+| Block edits to protected paths | 3 | `protect-files`, `protected-paths` | Had; repeated in git and CI |
+| Formatter and linter after edits | 3 | `format-on-edit`, `make format` | Added. The skill described it, but there was no file |
+| Keep credentials out of the diff | 3 | `protect-files`, `scan-secrets` | Had; now also in git and CI, and finds fine-grained GitHub tokens |
+| Safe commands run without prompts | 3 | Allow rules | Had |
+| Verify before done, as a hook where it must hold | 4 | `check-on-stop`, `pre-push` | Had; `pre-push` added |
+| Lock tests during a fix | 4 | `test-lock` | Had |
+| Evals when `CLAUDE.md`, skills or hooks change, gating the merge | 4 | `evals.yml` | Had |
+| Findings never approve; code-owner approval; agent can't approve its own code | 5 | Ruleset, `CODEOWNERS`, `guard-bash`, `no-agent-approval`, deny rules | Added. Was prose only |
+| Production gate as a `PreToolUse` hook on Bash | 5 | `guard-bash` for commands, `release-gate` for MCP tools | Added for Bash; MCP had it |
+| MCP deploy tools need their own gate | 5 | `release-gate` | Had |
+| Project hooks don't run from a subfolder; always-on gates go in managed settings | 5 | Managed settings template, the warning above | Added |
+| Managed settings: no bypass mode, denied secrets, sandbox with network allowlist, credential denies, approved MCP servers only, minimum version | 5 | `managed-settings.json` (Controlled) | Added |
+| Hook decisions logged to telemetry | All | OpenTelemetry in the managed settings | Added as a template. Your collector is needed |
+| Agent writes only through PRs; no route to push to main | 5 | Ruleset, `pre-push`, `guard-bash`, MCP write tools denied | Added |
+| Agent jobs sandboxed, short-lived tokens, own identity | 5 | `set-up-delivery` 2 | Had |
+| Diagnosis tiers read-only, then propose | 6 | `set-up-monitoring` | Had |
+| Claude Security scheduled scans | 6 | `scan-codebase` does the work. The hosted product isn't set up | Not covered |
+| Machine-readable review severity as a merge gate | 5 | | Not covered. Add when a platform engineer wants it |
+
+**Our additions, beyond the playbook:**
+- **Git hooks.** The playbook names none. They catch commits made outside Claude, and see the final commit.
+- **`guard-bash`.** It stops Claude skipping or turning off the git hooks, force-pushing, or pushing to main.
+- **`session-start`.** It warns when a clone's guardrails are off.
+- **`test-guardrails`.** It proves every guardrail on purpose.
+
+**What this workflow adds:** the project profile, three lanes, requirement IDs with an automatic check, change control, ADRs, the glossary, the grilling interview, issue linking, the release checklist, the guardrail harness across layers, and the cloud guide. **What it changes for small teams:** one person may hold several approver roles, and evals can come later.
 
 ---
 
@@ -720,6 +810,11 @@ How each "How to execute it" section of the playbook is carried out here.
 - [Best practices](https://code.claude.com/docs/en/best-practices) and [commands](https://code.claude.com/docs/en/commands)
 - [Skills](https://code.claude.com/docs/en/skills), [subagents](https://code.claude.com/docs/en/sub-agents) and [hooks](https://code.claude.com/docs/en/hooks-guide)
 - [Local code review](https://code.claude.com/docs/en/code-review-local) and [GitHub Actions](https://code.claude.com/docs/en/github-actions)
+- [Hooks reference](https://code.claude.com/docs/en/hooks), [settings and managed settings](https://code.claude.com/docs/en/settings), [permissions](https://code.claude.com/docs/en/permissions), [MCP](https://code.claude.com/docs/en/mcp) and [monitoring](https://code.claude.com/docs/en/monitoring-usage)
+
+**GitHub**
+- [GitHub MCP server](https://github.com/github/github-mcp-server), including its [remote server options](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md)
+- [Repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) and [code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
 
 **Credit**
 - The interview method in `grill-me-to-capture-intent` is adapted from `grilling` in [Matt Pocock's skills](https://github.com/mattpocock/skills), MIT licence

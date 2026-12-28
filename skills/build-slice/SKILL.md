@@ -20,6 +20,10 @@ Read `spec.md`, `plan.md`, any `design.md`, and the policy skills that apply. **
 
 ## 2. Build
 
+Set the slice's status to `In progress` in `plan.md` and commit that on its own. From then on, the git hook checks every commit against the plan.
+
+If `.github/workflows/sync-issues.yml` exists, offer to push the branch and open a **draft** PR with `Spec:` and `Slice:` filled in. That is what shows the slice as In progress on the board.
+
 1. Write the tests from the slice's acceptance criteria first. Cite the IDs. Run them, and show that each fails for the expected reason.
 2. Implement the smallest change that makes them pass. Run the checks as you go and fix what they find.
 3. For UI: build, screenshot, compare with the mockup, adjust. Cover every state in the spec.
@@ -29,7 +33,7 @@ Read `spec.md`, `plan.md`, any `design.md`, and the policy skills that apply. **
 
 - Stay inside the slice. Note other problems you find, but don't fix them here.
 - Never delete, skip or loosen a test to get to green. If a test is wrong, stop and explain.
-- If you depart from the plan, update "Departures from the plan" in `plan.md` in the same commit.
+- If you depart from the plan, update "Departures from the plan" in `plan.md` in the same commit. The pre-commit hook blocks the commit until you do. Never skip it with `--no-verify`.
 - If the **spec** is wrong, stop. That is the person's decision, through `/change-requirement`.
 - After two failed attempts at the same problem, stop, and say what you tried and what you now believe.
 
@@ -40,7 +44,7 @@ Read `spec.md`, `plan.md`, any `design.md`, and the policy skills that apply. **
 3. Ask the `spec-reviewer` subagent, or a fresh subagent, to compare the diff with the spec. Give it the changed files. High-risk: also `security-auditor`.
 4. Fix what is right, then repeat step 1.
 
-Set the slice's status in `plan.md`. If this was the last slice, set the spec to `Implemented` and run `make trace`.
+Set the slice's status to `Done` in `plan.md` in the last commit. If this was the last slice, set the spec to `Implemented` and run `make trace`.
 
 Finish with a table of criterion, test and result, the real command output, and anything you are unsure about.
 Don't push or open a PR unless asked. The person reads the diff, then runs `/code-review` and `/security-review`, or `/ship`. After the merge, `/release` takes it to production.

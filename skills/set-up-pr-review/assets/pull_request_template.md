@@ -1,5 +1,7 @@
 ## What and why
-Spec:            Slice:            Lane:
+Spec: <!-- feature folder, such as 003-team-invites, or none for a quick fix (then add: Fixes #issue) -->
+Slice: <!-- such as S2. Write none if this PR only changes the intent, spec or plan -->
+Lane: <!-- quick, standard or high-risk -->
 
 ## Evidence
 | Criterion | Test or screenshot | Result |

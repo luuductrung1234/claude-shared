@@ -15,6 +15,7 @@ Feature: $ARGUMENTS
 3. **Draft the plan** from [assets/plan.md](assets/plan.md):
    - Thin vertical slices, riskiest first. Each fits one reviewable PR and leaves main releasable
    - For each slice: criteria, files, tests to write first, and one command that proves it
+   - Write files as exact repo-relative paths in backticks, with `/` at the end for a whole folder. The `plan-sync` check reads them
    - Migrations, feature flags, infrastructure and monitoring are slices too
    - Mark slices that share no files, so they can be built in parallel
 4. **Question your own plan** and show the answers:
@@ -26,6 +27,6 @@ Feature: $ARGUMENTS
 6. **Check coverage.** Every Must maps to a slice, and every slice to a requirement.
 7. **Save** as `plan.md` beside the spec. The engineer accepts routine plans. High-risk plans also need the technical approver in the profile. Commit it once accepted, before any code.
 
-PR review will later compare the diff with this file. If the build departs from the plan, `plan.md` is updated in the same commit.
+PR review will later compare the diff with this file. If the build departs from the plan, `plan.md` is updated in the same commit. While a slice is `In progress`, the git hook and CI enforce that.
 
 Next step for the person: in a fresh session, run `/build-slice <feature folder> S1`, or `/split-work <feature folder>` when several slices are independent.

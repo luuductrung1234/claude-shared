@@ -1,0 +1,25 @@
+#!/bin/bash
+# Runs before every push. Main changes only through a pull request, and the fast checks must pass.
+# The branch ruleset on the server enforces the first rule too. This just says so sooner.
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd "$ROOT" || exit 1
+
+while read -r _local_ref _local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      # The first push creates main on a new remote. After that, only PRs change it.
+      case "$remote_sha" in *[!0]*) ;; *) continue ;; esac
+      echo "Blocked: push a branch and open a pull request. Main changes only through a PR." >&2
+      exit 1 ;;
+  esac
+done
+
+# Skip until the feedback loop is set up
+make -n check >/dev/null 2>&1 || exit 0
+make -n check 2>/dev/null | grep -q 'not set up yet' && exit 0
+if ! OUTPUT=$(make check 2>&1); then
+  echo "Blocked: make check fails. Fix it before pushing:" >&2
+  echo "$OUTPUT" | tail -n 40 >&2
+  exit 1
+fi
+exit 0

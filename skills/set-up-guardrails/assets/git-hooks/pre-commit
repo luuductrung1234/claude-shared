@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs on every commit, by people and by Claude alike. It sees the final commit,
+# including `git commit -a` and `git add . && git commit`.
+# Turn on once per clone: git config core.hooksPath .githooks  (`make setup` does it)
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+CHECKS="$ROOT/scripts/guardrails"
+status=0
+"$CHECKS/scan-secrets.sh" --staged    || status=1
+# A merge brings in commits that were already checked on their own branch
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  "$CHECKS/protected-paths.sh" --staged || status=1
+  "$CHECKS/plan-sync.sh"                || status=1
+fi
+exit $status

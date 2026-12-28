@@ -29,9 +29,11 @@ case "/$REL" in
     done ;;
 esac
 
-# 3. Obvious credentials. A real secret scanner in CI is the backstop.
+# 3. Obvious credentials. scan-secrets.sh in the git hook and CI is the backstop.
+#    Keep PATTERN in step with scripts/guardrails/scan-secrets.sh.
+PATTERN='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[0-9A-Za-z]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 CONTENT=$(echo "$INPUT" | jq -r '.tool_input | .content // .new_string // ""')
-if echo "$CONTENT" | grep -Eq -e 'AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|sk-ant-[A-Za-z0-9_-]{20}|-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+if echo "$CONTENT" | grep -E -e "$PATTERN" | grep -vq 'secret-scan:allow'; then
   block "This looks like a real credential. Use the secret manager and reference it by name."
 fi
 

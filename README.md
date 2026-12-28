@@ -43,7 +43,7 @@ This repository, `claude-shared`, holds the shared setup: every skill in [skills
 
 ### Quick Start on macOS
 
-**You need** Claude Code, VS Code, Git, Node.js 18 or later and `jq` (used by the safety hooks). The examples use GitHub.
+**You need** Claude Code, VS Code, Git, Node.js 18 or later, `make` and `jq` (used by the safety hooks). The examples use GitHub. Set up the [GitHub CLI](https://cli.github.com) with `gh auth login`, and have a GitHub personal access token ready. `/get-started` tells you which access it needs.
 
 1. **Clone `claude-shared` next to your project repositories:**
 
@@ -78,8 +78,15 @@ This repository, `claude-shared`, holds the shared setup: every skill in [skills
    /get-started
    ```
 
-   It looks at the project, asks about your team, project type and risk, then recommends a setup. It creates nothing until you agree. Once you agree, it writes your profile to `docs/sdlc-profile.md`.
-8. **Follow its next step.** It gives you one command at a time.
+   It looks at the project, asks about your team, project type and risk, then recommends a setup. It creates nothing until you agree. Once you agree, it sets up in the same session:
+   - writes your profile to `docs/sdlc-profile.md`
+   - connects GitHub
+   - writes `CLAUDE.md` and the checks
+   - installs the guardrail harness: Claude Code hooks, git hooks, CI guardrails and branch rules
+   - proves each one works
+
+   It asks again before changing anything outside the repository.
+8. **Follow its next step.** It ends with the one command to type next.
 9. **Build one small, real feature** with the steps below before you set up anything more.
 
 Repeat steps 6 and 7 for each repository.
@@ -165,7 +172,7 @@ A skill is a saved set of instructions for Claude. You don't need to learn all 2
 | `/get-started` | Your project profile and setup plan |
 | `/set-up-claude-md` | The short file of project facts Claude reads every session |
 | `/set-up-feedback-loop` | Commands Claude runs to check its own work |
-| `/set-up-guardrails` | Rules Claude can't break |
+| `/set-up-guardrails` | Rules Claude can't break, at every layer: Claude Code, git, CI and branch rules |
 | `/set-up-policy-skill` | Your own standards, as a skill |
 | `/set-up-pr-review` | How AI reviews your PRs |
 | `/set-up-delivery` | CI/CD, environments and rollback |

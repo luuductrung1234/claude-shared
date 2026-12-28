@@ -1,0 +1,59 @@
+# One way: the repository to GitHub Issues and the project board. No AI.
+# docs/specs/ on main and the state of open PRs decide every issue's stage and every card's Status.
+# Edits made in GitHub to what the script owns are overwritten. See scripts/issues/sync_issues.py.
+#
+# Needs, in Settings → Secrets and variables → Actions:
+#   variable PROJECT_URL                    the board, such as https://github.com/orgs/acme/projects/3
+#   variable PROJECT_APP_CLIENT_ID + secret PROJECT_APP_PRIVATE_KEY   for an organisation's board (GitHub App)
+#   or secret PROJECT_TOKEN                 for a personal account's board (classic token, "project" scope)
+# Without PROJECT_URL it still keeps the issues, labels and sub-issues in step.
+name: Sync issues
+on:
+  push:
+    branches: [main]
+    paths: ["docs/specs/**"]
+  pull_request_target: # runs main's copy of this file with secrets. Never check out the PR's code in it
+    types: [opened, edited, reopened, ready_for_review, converted_to_draft, closed]
+  issues: # put back a managed issue someone closed or reopened by hand, and pick up new quick fixes
+    types: [closed, reopened, labeled]
+  schedule:
+    - cron: "41 2 * * *" # nightly catch-up, in UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync:
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'issues' ||
+       contains(toJSON(github.event.issue.labels.*.name), 'sdlc: ') ||
+       contains(toJSON(github.event.issue.labels.*.name), 'lane: quick'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sync-issues # one run at a time. Each run reads everything, so a queued run catches up on all events
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }} # main, never the PR's code
+          fetch-depth: 0 # each file's last commit, so links don't change on every run
+          persist-credentials: false
+      - name: Token for the board, from the GitHub App
+        id: app
+        if: vars.PROJECT_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PROJECT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROJECT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: Sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+          PROJECT_TOKEN: ${{ steps.app.outputs.token || secrets.PROJECT_TOKEN }}
+        run: python3 scripts/issues/sync_issues.py

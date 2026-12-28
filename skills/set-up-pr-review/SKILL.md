@@ -19,7 +19,7 @@ Goal: every PR gets a consistent AI review within minutes, and a person still de
    | Team or Enterprise plan | Managed Code Review, turned on by an admin |
 
 2. **Write the policy.** Adapt [assets/REVIEW.md](assets/REVIEW.md) to the repository root. It sets the passes, what counts as Important, a limit on nits, and what to skip. Reviews read it from the **default branch**, so it only takes effect after merging.
-3. **Set the human rule.** Findings never approve or block by themselves. Protect the main branch: PR required, CI required. With two or more people, also require one approval, and code owners for sensitive paths. The agent that wrote the code can't approve it.
+3. **Set the human rule.** Findings never approve or block by themselves. Protect the main branch: PR required, CI required. With two or more people, also require one approval, and code owners for sensitive paths. The ruleset and `CODEOWNERS` from `/set-up-guardrails` part D do this. The agent that wrote the code can't approve it, and the guardrail hooks block Claude from approving or merging.
 4. **Add the PR template** from [assets/pull_request_template.md](assets/pull_request_template.md) to `.github/`.
 5. **Agree the fix loop:**
    - `/ship` commits, opens the PR, reviews it, then fixes review comments and failed checks

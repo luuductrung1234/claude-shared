@@ -39,7 +39,7 @@ Without a workflow, the same problems keep coming back:
 
 ## Quick start
 
-**You need** Claude Code, Git, and a repository. The examples use GitHub. The safety hooks also need `jq`.
+**You need** Claude Code, Git, `make`, and a repository. The examples use GitHub, with the `gh` CLI and a personal access token. The safety hooks also need `jq`.
 
 1. **Add the files.** Unzip `ai-native-sdlc-skills.zip` at the root of your repository. You get `.claude/skills/` and `docs/AI-NATIVE-SDLC.md`.
 2. **Open Claude Code** there and type:
@@ -48,8 +48,8 @@ Without a workflow, the same problems keep coming back:
    /get-started
    ```
 
-   It looks at your project, asks about your team, project type and risk, then recommends a setup. It creates nothing until you agree.
-3. **Follow its next step.** It gives you one command at a time.
+   It looks at your project, asks about your team, project type and risk, then recommends a setup. It creates nothing until you agree. Then it sets up the profile, the GitHub connection, `CLAUDE.md`, the checks and the guardrail harness, and proves each one works.
+3. **Follow its next step.** It ends with the one command to type next.
 4. **Build one small, real feature** with the steps below before you set up anything more.
 
 ---
@@ -119,7 +119,7 @@ A skill is a saved set of instructions for Claude. You don't need to learn all 2
 | `/get-started` | Your project profile and setup plan |
 | `/set-up-claude-md` | The short file of project facts Claude reads every session |
 | `/set-up-feedback-loop` | Commands Claude runs to check its own work |
-| `/set-up-guardrails` | Rules Claude can't break |
+| `/set-up-guardrails` | Rules Claude can't break, at every layer: Claude Code, git, CI and branch rules |
 | `/set-up-policy-skill` | Your own standards, as a skill |
 | `/set-up-pr-review` | How AI reviews your PRs |
 | `/set-up-delivery` | CI/CD, environments and rollback |
